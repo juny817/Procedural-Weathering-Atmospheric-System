@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: 6c9b7719b9f87c547a19158ff1a8629d
+DefaultImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 288277
+  packageName: Normal Map Generator
+  packageVersion: 1.0
+  assetPath: Assets/PixelCrown/NormalMapGenerator/Scenes/Sample.unity
+  uploadId: 676243
