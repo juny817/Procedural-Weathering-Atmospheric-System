@@ -37,6 +37,10 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _Base_Map:
+        m_Texture: {fileID: 2800000, guid: 31188dd7422de5249bfb8fb26bfbb5d6, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _SnowNormal:
         m_Texture: {fileID: 2800000, guid: 4ed093a5ab366254abd7dfe257159bbe, type: 3}
         m_Scale: {x: 1, y: 1}

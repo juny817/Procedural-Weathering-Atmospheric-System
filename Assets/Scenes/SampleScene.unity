@@ -814,10 +814,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 821906882126b4f4c8aa632a462f4bc5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GlobalWeatherManager
-  globalSnowCoverage: 0
+  globalSnowCoverage: 1
   globalSnowThickness: 0.02
   globalWetness: 1
-  globalRustSpread: 0
+  globalRustSpread: 0.57
   globalRustThickness: 0
   useVertexAO: 0
 --- !u!1001 &1264442452
