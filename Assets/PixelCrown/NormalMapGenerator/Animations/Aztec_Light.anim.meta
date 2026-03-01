@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: 9214bb847931e6746bfcdc1567abf812
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 7400000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 288277
+  packageName: Normal Map Generator
+  packageVersion: 1.0
+  assetPath: Assets/PixelCrown/NormalMapGenerator/Animations/Aztec_Light.anim
+  uploadId: 676243

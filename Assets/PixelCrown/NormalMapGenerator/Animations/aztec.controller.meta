@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: 9e7fe4f3a3a14274892c805347278902
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 9100000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 288277
+  packageName: Normal Map Generator
+  packageVersion: 1.0
+  assetPath: Assets/PixelCrown/NormalMapGenerator/Animations/aztec.controller
+  uploadId: 676243

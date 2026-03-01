@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: 73cb9021cdd73ef46ad99b814a7d927b
+TextScriptImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 288277
+  packageName: Normal Map Generator
+  packageVersion: 1.0
+  assetPath: Assets/PixelCrown/NormalMapGenerator/README.md
+  uploadId: 676243
