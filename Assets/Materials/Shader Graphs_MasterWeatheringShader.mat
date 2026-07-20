@@ -60,19 +60,24 @@ Material:
     m_Ints: []
     m_Floats:
     - _BaseSmoothness: 0
-    - _NoiseIntensity: 0.3
-    - _NoiseScale: 5
+    - _NoiseIntensity: 0.83
+    - _NoiseScale: 0
     - _QueueControl: 0
     - _QueueOffset: 0
     - _RustSmothness: 0
     - _RustThickness: 0.01
-    - _SnowNormalStrength: 1.5
-    - _SnowSmoothness: 0.1
+    - _SnowNoiseIntensity: 1
+    - _SnowNoiseScale: 5.7
+    - _SnowNormalStrength: 1.45
+    - _SnowRandomness: 0
+    - _SnowSmoothness: 1
+    - _SnowThreshold: 0.584
     - _SnowTilling: 10
     m_Colors:
     - _BaseColor: {r: 0.5019608, g: 0.5019608, b: 0.5019608, a: 1}
     - _RustColor: {r: 0.39215687, g: 0.15686277, b: 0.058823504, a: 1}
     - _SnowColor: {r: 1, g: 1, b: 1, a: 1}
+    - _SnowDirection: {r: 0, g: 1, b: 0, a: 0}
     - _UpVector: {r: 0, g: 1, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
