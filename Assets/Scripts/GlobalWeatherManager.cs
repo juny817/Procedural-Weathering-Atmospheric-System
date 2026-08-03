@@ -19,7 +19,7 @@ public class GlobalWeatherManager : MonoBehaviour
     [Range(0f, 1f)] public float globalWetness = 0f;
 
     [Header("Rust Settings")]
-    [Range(0f, 1f)] public float globalRustSpread = 0f;
+    [Range(-1f, 1f)] public float globalRustSpread = -1f;
     [Range(0f, 0.05f)] public float globalRustThickness = 0f;
 
     [Header("Other Settings")]

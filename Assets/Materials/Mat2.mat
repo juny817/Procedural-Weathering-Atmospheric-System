@@ -116,12 +116,17 @@ Material:
     - _Cutoff: 0.5
     - _DetailAlbedoMapScale: 1
     - _DetailNormalMapScale: 1
+    - _DropAmount: 0.5
+    - _DropDensity: 0.5
+    - _DropScale: 100
+    - _DropSize: 1
     - _DstBlend: 0
     - _DstBlendAlpha: 0
     - _EnvironmentReflections: 1
     - _GlossMapScale: 0
     - _Glossiness: 0
     - _GlossyReflections: 0
+    - _HeightInfluence: 0.5
     - _Metallic: 0
     - _NoiseIntensity: 0
     - _OcclusionStrength: 1
