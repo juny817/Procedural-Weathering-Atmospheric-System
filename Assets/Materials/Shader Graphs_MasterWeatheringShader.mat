@@ -37,6 +37,14 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _BaseNormal:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _BaseNormalMap:
+        m_Texture: {fileID: 2800000, guid: f73b13d17cf6c2f44b7114e16d3891c5, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _Base_Map:
         m_Texture: {fileID: 2800000, guid: 31188dd7422de5249bfb8fb26bfbb5d6, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -59,18 +67,24 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _BaseNormalScale: 0
     - _BaseSmoothness: 0
+    - _DropAmount: 0.7
+    - _DropDensity: 0.7
+    - _DropScale: 100
+    - _DropSize: 0.5
+    - _HeightInfluence: 1
     - _NoiseIntensity: 0.83
     - _NoiseScale: 0
     - _QueueControl: 0
     - _QueueOffset: 0
     - _RustSmothness: 0
     - _RustThickness: 0.01
-    - _SnowNoiseIntensity: 1
+    - _SnowNoiseIntensity: 0.205
     - _SnowNoiseScale: 5.7
     - _SnowNormalStrength: 1.45
     - _SnowRandomness: 0
-    - _SnowSmoothness: 1
+    - _SnowSmoothness: 0
     - _SnowThreshold: 0.584
     - _SnowTilling: 10
     m_Colors:
