@@ -5,7 +5,8 @@ void GetSnowMask_float(float3 WorldNormal, float3 SnowDirection, float SnowRando
     float3 normal = normalize(WorldNormal);
     float snowDot = dot(normal, SnowDirection);
     float snowAdd = SnowRandomness + snowDot;
-    SnowMask = saturate(snowAdd);
+    //SnowMask = saturate(snowAdd);
+    SnowMask = SnowRandomness + snowDot;
 }
 
 void GetSnowMask_half(half3 WorldNormal, half3 SnowDirection, half SnowRandomness, out half SnowMask) {
@@ -13,7 +14,8 @@ void GetSnowMask_half(half3 WorldNormal, half3 SnowDirection, half SnowRandomnes
     half3 normal = normalize(WorldNormal);
     float snowDot = dot(normal, SnowDirection);
     float snowAdd = SnowRandomness + snowDot;
-    SnowMask = saturate(snowAdd);
+    //SnowMask = saturate(snowAdd);
+    SnowMask = SnowRandomness + snowDot;
 }
 
 void GetSnowRandomness_float(float3 PosWS, float SnowNoiseScale, float SnowNoiseIntensity, out float SnowRandomness) {
@@ -32,14 +34,21 @@ void GetSnowRandomness_half(half3 PosWS, half SnowNoiseScale, half SnowNoiseInte
 
 void GetSnowCoverArea_float(float SnowCoverage, float SnowMask, out float SnowCoverArea) {
     SnowCoverArea = 0.0;
-    float threshold = 1.0 - SnowCoverage;
-    float addResult = threshold + 0.05;
-    SnowCoverArea = smoothstep(threshold, addResult, SnowMask);
+    /*float threshold = 1.0 - SnowCoverage;
+    float addResult = threshold + 0.05;*/
+    float threshold = lerp(1.5, -0.5, SnowCoverage);
+    float smoothEdge = threshold + 0.1;
+    //SnowCoverArea = smoothstep(threshold, addResult, SnowMask);
+    SnowCoverArea = smoothstep(threshold, smoothEdge, SnowMask);
 }
 
 void GetSnowCoverArea_half(half SnowCoverage, half SnowMask, out half SnowCoverArea) {
     SnowCoverArea = 0.0;
-    half threshold = (half)1.0 - SnowCoverage;
+    /*half threshold = (half)1.0 - SnowCoverage;
     half addResult = threshold + (half)0.05;
-    SnowCoverArea = smoothstep(SnowCoverage, addResult, SnowMask);
+    SnowCoverArea = smoothstep(SnowCoverage, addResult, SnowMask);*/
+    half threshold = lerp(1.5, -0.5, SnowCoverage);
+    half smoothEdge = threshold + 0.1;
+    //SnowCoverArea = smoothstep(threshold, addResult, SnowMask);
+    SnowCoverArea = smoothstep(threshold, smoothEdge, SnowMask);
 }
