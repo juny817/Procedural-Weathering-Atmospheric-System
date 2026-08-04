@@ -31,7 +31,7 @@ public class GlobalWeatherManager : MonoBehaviour
     private readonly int _wetnessID = Shader.PropertyToID("_Wetness");
     private readonly int _rustSpreadID = Shader.PropertyToID("_RustSpread");
     private readonly int _rustThicknessID = Shader.PropertyToID("_RustThickness");
-    private readonly int _snowDirectionID = Shader.PropertyToID("_SnowDirection");
+    private readonly int _windDirectionID = Shader.PropertyToID("_WindDirection");
     private const string keywordVertexAO = "_USEVERTEXAO";
 
     // State caching: prevent meaningless GPU data submissions per frame.
@@ -108,7 +108,7 @@ public class GlobalWeatherManager : MonoBehaviour
         // Snow
         Shader.SetGlobalFloat(_snowCoverageID, globalSnowCoverage);
         Shader.SetGlobalFloat(_snowThicknessID, safeSnowThickness);
-        Shader.SetGlobalVector(_snowDirectionID, finalSnowDirection);
+        Shader.SetGlobalVector(_windDirectionID, finalSnowDirection);
 
         // Wetness
         Shader.SetGlobalFloat(_wetnessID, globalWetness);
