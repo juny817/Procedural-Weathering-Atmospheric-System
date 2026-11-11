@@ -1,0 +1,141 @@
+#pragma kernel CSMain
+
+RWTexture2D<float> _ErosionHeightMap;
+
+int _MapResolution;
+int _MaxLifetime;
+float _Inertia;
+float _SedimentCapacity;
+float _MinCapacity;
+float _ErosionSpeed;
+float _DepositionSpeed;
+float _EvaporationRate;
+float _Gravity;
+float _FrameSeed;
+
+float2 Hash22(float2 p)
+{
+    p = float2(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3)));
+    return frac(sin(p) * 43758.5453123);
+}
+
+float ValueNoise(float2 p)
+{
+    float2 i = floor(p);
+    float2 f = frac(p);
+    float2 u = f * f * (3.0 - 2.0 * f);
+
+    float a = Hash22(i + float2(0.0, 0.0)).x;
+    float b = Hash22(i + float2(1.0, 0.0)).x;
+    float c = Hash22(i + float2(0.0, 1.0)).x;
+    float d = Hash22(i + float2(1.0, 1.0)).x;
+
+    return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
+}
+
+// Anisotropic micro-topography elongated vertically to guide realistic dendritic rills
+float FractalMicroTopography(float2 uv)
+{
+    float n = 0.0;
+    n += ValueNoise(uv * float2(10.0, 5.0)) * 0.55;
+    n += ValueNoise(uv * float2(24.0, 12.0) + float2(4.2, 1.7)) * 0.30;
+    n += ValueNoise(uv * float2(56.0, 28.0) + float2(8.9, 3.1)) * 0.15;
+    return n;
+}
+
+int2 WrapCoord(int2 coord)
+{
+    uint mask = (uint) _MapResolution - 1u;
+    return int2((uint) coord.x & mask, (uint) coord.y & mask);
+}
+
+float SampleChannelPotential(int2 coord)
+{
+    int2 c = WrapCoord(coord);
+    float eroded = _ErosionHeightMap[c];
+    float2 uv = (float2) c / (float) _MapResolution;
+
+    // Strong attraction into established channels so new droplets follow existing streams
+    // rather than carving new parallel tracks everywhere
+    float grooveAttraction = min(eroded, 0.65) * 0.28;
+    return FractalMicroTopography(uv) - grooveAttraction;
+}
+
+[numthreads(64, 1, 1)]
+void CSMain(uint3 id : SV_DispatchThreadID)
+{
+    float2 randNorm = Hash22(float2((float) id.x * 1.31, _FrameSeed * 17.53));
+    float mapSize = (float) _MapResolution;
+    float2 pos = randNorm * mapSize;
+
+    float2 dir = normalize(float2((randNorm.x - 0.5) * 0.25, -1.0));
+    float speed = 1.0;
+    float water = 1.0;
+    float sediment = 0.0;
+
+    int maxSteps = 80;
+
+    [loop]
+    for (int iter = 0; iter < maxSteps; iter++)
+    {
+        int2 coord = (int2) floor(pos);
+        float2 cellOffset = frac(pos);
+
+        float hL = SampleChannelPotential(coord + int2(-1, 0));
+        float hR = SampleChannelPotential(coord + int2(1, 0));
+        float hD = SampleChannelPotential(coord + int2(0, -1));
+        float hU = SampleChannelPotential(coord + int2(0, 1));
+
+        // Moderate lateral pull with strong vertical gravity dominance
+        float gradX = (hR - hL) * 10.0;
+        float gradY = (hU - hD) * 3.0 + 1.15;
+
+        float2 targetDir = normalize(float2(-gradX, -max(0.55, gradY)));
+        dir = normalize(lerp(targetDir, dir, _Inertia));
+
+        pos += dir * 0.85;
+        pos = fmod(pos + mapSize, mapSize);
+
+        float slope = length(float2(gradX * 0.08, gradY));
+        float capacity = max(_MinCapacity, slope * speed * water * _SedimentCapacity * 0.03);
+
+        int2 c00 = WrapCoord(coord);
+        int2 c10 = WrapCoord(coord + int2(1, 0));
+        int2 c01 = WrapCoord(coord + int2(0, 1));
+        int2 c11 = WrapCoord(coord + int2(1, 1));
+
+        float currentDepth = _ErosionHeightMap[c00];
+
+        if (sediment > capacity)
+        {
+            float deposit = (sediment - capacity) * _DepositionSpeed * 0.25;
+            sediment -= deposit;
+            _ErosionHeightMap[c00] = max(0.0, currentDepth - deposit);
+        }
+        else
+        {
+            // Asymptotic bedrock resistance: deeper grooves resist further excavation
+            float bedrockResistance = saturate(1.0 - currentDepth * 0.88);
+            float erode = min((capacity - sediment) * _ErosionSpeed * 0.04 * bedrockResistance, 0.004);
+            sediment += erode;
+
+            float w00 = (1.0 - cellOffset.x) * (1.0 - cellOffset.y);
+            float w10 = cellOffset.x * (1.0 - cellOffset.y);
+            float w01 = (1.0 - cellOffset.x) * cellOffset.y;
+            float w11 = cellOffset.x * cellOffset.y;
+
+            _ErosionHeightMap[c00] = min(0.95, _ErosionHeightMap[c00] + erode * w00);
+            _ErosionHeightMap[c10] = min(0.95, _ErosionHeightMap[c10] + erode * w10);
+            _ErosionHeightMap[c01] = min(0.95, _ErosionHeightMap[c01] + erode * w01);
+            _ErosionHeightMap[c11] = min(0.95, _ErosionHeightMap[c11] + erode * w11);
+        }
+
+        speed = clamp(sqrt(speed * speed + slope * _Gravity * 0.04), 0.5, 2.2);
+        water *= (1.0 - _EvaporationRate * 0.45);
+
+        if (water < 0.02)
+        {
+            break;
+        }
+    }
+}
