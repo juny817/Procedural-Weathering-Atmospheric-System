@@ -69,19 +69,21 @@ Material:
     m_Floats:
     - _BaseNormalScale: 0
     - _BaseSmoothness: 0
-    - _DropAmount: 0.7
+    - _BumpStrength: 8
+    - _DropAmount: 0
     - _DropDensity: 0.7
     - _DropScale: 100
     - _DropSize: 0.5
-    - _HeightInfluence: 1
+    - _ErosionScale: 1
+    - _HeightInfluence: 1.89
     - _NoiseIntensity: 0.83
     - _NoiseScale: 0
     - _QueueControl: 0
     - _QueueOffset: 0
     - _RustSmothness: 1
     - _RustThickness: 0.01
-    - _SnowNoiseIntensity: 0.205
-    - _SnowNoiseScale: 3.25
+    - _SnowNoiseIntensity: 0.411
+    - _SnowNoiseScale: 5.63
     - _SnowNormalStrength: 1.45
     - _SnowRandomness: 0
     - _SnowSmoothness: 1
@@ -89,7 +91,7 @@ Material:
     - _SnowTilling: 10
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
-    - _RustColor: {r: 0.39215687, g: 0.15686277, b: 0.058823504, a: 1}
+    - _RustColor: {r: 0.4037736, g: 0.13132842, b: 0.017522207, a: 1}
     - _SnowColor: {r: 1, g: 1, b: 1, a: 1}
     - _SnowDirection: {r: 0, g: 1, b: 0, a: 0}
     - _UpVector: {r: 0, g: 1, b: 0, a: 0}

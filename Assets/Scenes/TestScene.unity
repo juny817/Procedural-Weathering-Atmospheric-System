@@ -119,56 +119,6 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &35522076
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 35522078}
-  - component: {fileID: 35522077}
-  m_Layer: 0
-  m_Name: Pyramids
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &35522077
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 35522076}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2abc0999d072ad44084ea29d14adcffd, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ProceduralPyramidRenderer
-  sourceMesh: {fileID: 10207, guid: 0000000000000000e000000000000000, type: 0}
-  pyramidComputeShader: {fileID: 7200000, guid: a0860a8ebe240df4bbc7d16d682f6c71, type: 3}
-  triToVertComputeShader: {fileID: 7200000, guid: f48aac826ab13d247878d0e22b70bb2b, type: 3}
-  material: {fileID: 2100000, guid: 3c40f0d87bbb53a47a0ae83225eca7bc, type: 2}
-  pyramidHeight: 1
-  animationFrequency: 1
---- !u!4 &35522078
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 35522076}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 2.39573, y: -0, z: -0.13955}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &907169964
 GameObject:
   m_ObjectHideFlags: 0
@@ -529,12 +479,24 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 821906882126b4f4c8aa632a462f4bc5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GlobalWeatherManager
-  globalSnowCoverage: 1
+  erosionComputeShader: {fileID: 7200000, guid: eb8ead91b861cbf46bf57efbc221e4ac, type: 3}
+  mapResolution: 512
+  threadGroupsPerFrame: 16
+  rainIntensity: 0.127
+  enableErosion: 1
+  maxDisplacementDepth: 0.015
+  inertia: 0.05
+  sedimentCapacity: 4
+  minCapacity: 0.01
+  erosionSpeed: 0.25
+  depositionSpeed: 0.3
+  evaporationRate: 0.05
+  globalSnowCoverage: 0
   globalSnowThickness: 0
-  windDirectionXZ: {x: 1, y: 0}
-  windStrength: 0.16
-  globalWetness: 0
-  globalRustSpread: 0
+  windDirectionXZ: {x: 0, y: -1}
+  windStrength: 1.24
+  globalWetness: 1
+  globalRustSpread: -1
   globalRustThickness: 0
   useVertexAO: 0
 --- !u!4 &1385690635
@@ -757,6 +719,5 @@ SceneRoots:
   - {fileID: 907169967}
   - {fileID: 1372580600}
   - {fileID: 1385690635}
-  - {fileID: 35522078}
   - {fileID: 1466750131}
   - {fileID: 1761832849}
