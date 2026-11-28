@@ -53,6 +53,10 @@ Material:
         m_Texture: {fileID: 2800000, guid: 4ed093a5ab366254abd7dfe257159bbe, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _SnowNormalMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - unity_Lightmaps:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -68,27 +72,38 @@ Material:
     m_Ints: []
     m_Floats:
     - _BaseNormalScale: 0
+    - _BaseNormalStrength: 1
     - _BaseSmoothness: 0
     - _BumpStrength: 8
+    - _DewDropAmount: 0
+    - _DewDropScale: 1
+    - _DewDropSize: 1
     - _DropAmount: 0
     - _DropDensity: 0.7
     - _DropScale: 100
     - _DropSize: 0.5
+    - _ErosionNormalStrength: 12
     - _ErosionScale: 1
     - _HeightInfluence: 1.89
     - _NoiseIntensity: 0.83
     - _NoiseScale: 0
     - _QueueControl: 0
     - _QueueOffset: 0
+    - _RustEdgeSoftness: 0.1
+    - _RustNoiseScale: 12
     - _RustSmothness: 1
+    - _RustSpread: 0
     - _RustThickness: 0.01
     - _SnowNoiseIntensity: 0.411
     - _SnowNoiseScale: 5.63
     - _SnowNormalStrength: 1.45
     - _SnowRandomness: 0
     - _SnowSmoothness: 1
+    - _SnowSmothness: 0.1
     - _SnowThreshold: 0.584
+    - _SnowTiling: 10
     - _SnowTilling: 10
+    - _USEVERTEXAO: 0
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _RustColor: {r: 0.4037736, g: 0.13132842, b: 0.017522207, a: 1}
