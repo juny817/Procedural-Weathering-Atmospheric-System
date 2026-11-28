@@ -73,7 +73,8 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     float water = 1.0;
     float sediment = 0.0;
 
-    int maxSteps = 80;
+    // Respect lifetime uniform from GlobalWeatherManager while guarding against invalid zero/extreme counts
+    int maxSteps = clamp(_MaxLifetime, 1, 128);
 
     [loop]
     for (int iter = 0; iter < maxSteps; iter++)
@@ -106,11 +107,21 @@ void CSMain(uint3 id : SV_DispatchThreadID)
 
         float currentDepth = _ErosionHeightMap[c00];
 
+        float w00 = (1.0 - cellOffset.x) * (1.0 - cellOffset.y);
+        float w10 = cellOffset.x * (1.0 - cellOffset.y);
+        float w01 = (1.0 - cellOffset.x) * cellOffset.y;
+        float w11 = cellOffset.x * cellOffset.y;
+
         if (sediment > capacity)
         {
             float deposit = (sediment - capacity) * _DepositionSpeed * 0.25;
             sediment -= deposit;
-            _ErosionHeightMap[c00] = max(0.0, currentDepth - deposit);
+
+            // Distribute deposited sediment bilinearly to match erosion footprint and prevent single-texel artifacts
+            _ErosionHeightMap[c00] = max(0.0, _ErosionHeightMap[c00] - deposit * w00);
+            _ErosionHeightMap[c10] = max(0.0, _ErosionHeightMap[c10] - deposit * w10);
+            _ErosionHeightMap[c01] = max(0.0, _ErosionHeightMap[c01] - deposit * w01);
+            _ErosionHeightMap[c11] = max(0.0, _ErosionHeightMap[c11] - deposit * w11);
         }
         else
         {
@@ -118,11 +129,6 @@ void CSMain(uint3 id : SV_DispatchThreadID)
             float bedrockResistance = saturate(1.0 - currentDepth * 0.88);
             float erode = min((capacity - sediment) * _ErosionSpeed * 0.04 * bedrockResistance, 0.004);
             sediment += erode;
-
-            float w00 = (1.0 - cellOffset.x) * (1.0 - cellOffset.y);
-            float w10 = cellOffset.x * (1.0 - cellOffset.y);
-            float w01 = (1.0 - cellOffset.x) * cellOffset.y;
-            float w11 = cellOffset.x * cellOffset.y;
 
             _ErosionHeightMap[c00] = min(0.95, _ErosionHeightMap[c00] + erode * w00);
             _ErosionHeightMap[c10] = min(0.95, _ErosionHeightMap[c10] + erode * w10);

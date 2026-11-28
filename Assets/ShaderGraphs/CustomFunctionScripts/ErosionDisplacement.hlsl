@@ -3,12 +3,15 @@
 
 TEXTURE2D(_ErosionHeightMap);
 SAMPLER(sampler_ErosionHeightMap);
+// Automatically populated by Unity: (1/width, 1/height, width, height)
+float4 _ErosionHeightMap_TexelSize;
 float _MaxDisplacementDepth;
 
 // 9-tap box filter for Vertex Stage so macro displacement remains smooth
 float SampleSmoothedHeightLOD(float2 uv)
 {
-    float s = 0.006;
+    // 3-texel smoothing kernel scaled dynamically to active heightmap resolution
+    float s = max(_ErosionHeightMap_TexelSize.x * 3.0, 1e-4);
     float sum = 0.0;
     sum += SAMPLE_TEXTURE2D_LOD(_ErosionHeightMap, sampler_ErosionHeightMap, uv, 0).r * 0.25;
     sum += SAMPLE_TEXTURE2D_LOD(_ErosionHeightMap, sampler_ErosionHeightMap, uv + float2(s, 0.0), 0).r * 0.125;
@@ -60,8 +63,8 @@ void ApplyTriplanarErosionVertex_float(
     float erodedDepth = saturate((hX * weights.x + hY * weights.y + hZ * weights.z) * attenuation);
 
     // Cap physical vertex indentation to prevent mesh self-intersection
-    float safeDisplacement = min(_MaxDisplacementDepth, 0.003);
-    OutDisplacedPosOS = PosOS - normalize(NormalOS) * (erodedDepth * safeDisplacement);
+    float safeDisplacement = min(_MaxDisplacementDepth, 0.01);
+    OutDisplacedPosOS = PosOS - normalize(NormalOS + float3(0.0, 1e-5, 0.0)) * (erodedDepth * safeDisplacement);
 }
 
 void ApplyTriplanarErosionVertex_half(
@@ -95,8 +98,8 @@ void SamplePlaneErosionDerivatives(
     // Gradual smoothstep curve prevents harsh black cartoon outlines inside grooves
     erosionMask = smoothstep(0.18, 0.90, hC) * 0.75;
 
-    // Central difference partial derivatives along plane U and V axes
-    dHdUV = float2(hC - hR, hC - hU) * bumpStrength;
+    // Forward-difference partial derivatives (+dH/dU, +dH/dV) so nWS + gradH shades carved grooves inward
+    dHdUV = float2(hR - hC, hU - hC) * bumpStrength;
 }
 
 // ==========================================
@@ -114,7 +117,8 @@ void GetTriplanarErosionFragment_float(
     float3 blendWeights = pow(abs(nWS), 4.0);
     blendWeights /= (blendWeights.x + blendWeights.y + blendWeights.z + 1e-5);
 
-    float texelSize = 0.001953125;
+    // Use dynamic texel width instead of hardcoding 1/512 so resolution changes remain accurate
+    float texelSize = max(_ErosionHeightMap_TexelSize.x, 1e-4);
 
     float maskX, maskY, maskZ;
     float2 derivX, derivY, derivZ;
