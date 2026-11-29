@@ -12,7 +12,7 @@ float SampleTriplanarFbm(float3 posWS, float3 weights, float scale)
     return nX * weights.x + nY * weights.y + nZ * weights.z;
 }
 
-// Samples high-frequency granular noise across triplanar world axes for dense pinpoint rust speckles
+// Samples medium-high frequency granular noise across triplanar world axes for pitting detail
 float SampleTriplanarSpeckles(float3 posWS, float3 weights, float speckleScale)
 {
     float sX = SimpleNoise2D(posWS.zy, speckleScale);
@@ -24,7 +24,7 @@ float SampleTriplanarSpeckles(float3 posWS, float3 weights, float speckleScale)
 // ============================================================================
 // Dual-Frequency Procedural Triplanar Rust Mask with Vertex-Fragment Decoupling
 // Outputs:
-//   RustCoverArea        - High-frequency granular pitting mask for Fragment PBR channels.
+//   RustCoverArea        - Cohesive macro rust patches with subtle pitting breakup for Fragment PBR.
 //   RustDisplacementMask - Low-frequency smooth macro mask for Vertex displacement to prevent
 //                          Nyquist spatial aliasing (spiky mesh silhouettes).
 // ============================================================================
@@ -47,11 +47,11 @@ void GetRustCoverArea_float(
     // 1. Macro patch clustering (low-frequency fBm shared by both Vertex and Fragment outputs)
     float macroPatch = SampleTriplanarFbm(PosWS, blendWeights, NoiseScale);
 
-    // 2. Micro pitting speckles (high-frequency granular dots used strictly for Fragment detail)
-    float microSpeckles = SampleTriplanarSpeckles(PosWS, blendWeights, NoiseScale * 25.0);
+    // 2. Micro pitting speckles (reduced multiplier from 25x to 14x to avoid TV-static aliasing)
+    float microSpeckles = SampleTriplanarSpeckles(PosWS, blendWeights, NoiseScale * 14.0);
 
-    // Combine macro clusters with dense speckles and expand contrast across [0, 1]
-    float combinedField = saturate((macroPatch * 0.45 + microSpeckles * 0.55 - 0.12) / 0.76);
+    // Prioritize macro patches (68%) over micro speckles (32%) for organic creeping rust clusters
+    float combinedField = saturate((macroPatch * 0.68 + microSpeckles * 0.32 - 0.12) / 0.76);
 
     // 3. Vertex AO crevice amplification and smooth spread ramp
     float creviceFactor = smoothstep(0.06, 0.30, 1.0 - saturate(VertexAO));
@@ -67,9 +67,9 @@ void GetRustCoverArea_float(
     float safeSoftness = max(EdgeSoftness, 1e-4);
     float fragmentMask = smoothstep(localThreshold, localThreshold + safeSoftness, combinedField);
 
-    // Fragment output retains granular micro-pitting breakup inside heavy rust zones
+    // Keep heavy rust cores cohesive (0.70 floor) while retaining subtle pitting variation
     float granularPitting = smoothstep(0.20, 0.80, microSpeckles);
-    RustCoverArea = saturate(fragmentMask * lerp(0.35, 1.0, granularPitting));
+    RustCoverArea = saturate(fragmentMask * lerp(0.70, 1.0, granularPitting));
 
     // Vertex displacement output uses low-frequency macro fBm only with wider transition and quadratic taper
     float macroOnlyField = saturate((macroPatch - 0.18) / 0.64);

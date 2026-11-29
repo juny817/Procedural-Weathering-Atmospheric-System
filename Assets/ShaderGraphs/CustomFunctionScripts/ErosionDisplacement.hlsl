@@ -82,7 +82,7 @@ void ApplyTriplanarErosionVertex_half(
 }
 
 // ==========================================
-// 2. Single-Plane Height & Partial Derivative Helper
+// 2. Single-Plane Smoothed Height & Central-Difference Derivative Helper
 // ==========================================
 void SamplePlaneErosionDerivatives(
     float2 uv,
@@ -91,15 +91,24 @@ void SamplePlaneErosionDerivatives(
     out float erosionMask,
     out float2 dHdUV)
 {
+    // Sample a wider 1.5-texel cross kernel to eliminate 1-texel staircase aliasing on narrow rills
+    float stepUV = texelSize * 1.5;
     float hC = SAMPLE_TEXTURE2D_LOD(_ErosionHeightMap, sampler_ErosionHeightMap, uv, 0).r;
-    float hR = SAMPLE_TEXTURE2D_LOD(_ErosionHeightMap, sampler_ErosionHeightMap, uv + float2(texelSize, 0.0), 0).r;
-    float hU = SAMPLE_TEXTURE2D_LOD(_ErosionHeightMap, sampler_ErosionHeightMap, uv + float2(0.0, texelSize), 0).r;
+    float hL = SAMPLE_TEXTURE2D_LOD(_ErosionHeightMap, sampler_ErosionHeightMap, uv - float2(stepUV, 0.0), 0).r;
+    float hR = SAMPLE_TEXTURE2D_LOD(_ErosionHeightMap, sampler_ErosionHeightMap, uv + float2(stepUV, 0.0), 0).r;
+    float hD = SAMPLE_TEXTURE2D_LOD(_ErosionHeightMap, sampler_ErosionHeightMap, uv - float2(0.0, stepUV), 0).r;
+    float hU = SAMPLE_TEXTURE2D_LOD(_ErosionHeightMap, sampler_ErosionHeightMap, uv + float2(0.0, stepUV), 0).r;
 
-    // Gradual smoothstep curve prevents harsh black cartoon outlines inside grooves
-    erosionMask = smoothstep(0.18, 0.90, hC) * 0.75;
+    // Cross-filtered average depth softens razor-sharp black ink lines into natural damp grooves
+    float hAvg = (hC * 2.0 + hL + hR + hD + hU) * (1.0 / 6.0);
+    erosionMask = smoothstep(0.10, 0.80, hAvg) * 0.60;
 
-    // Forward-difference partial derivatives (+dH/dU, +dH/dV) so nWS + gradH shades carved grooves inward
-    dHdUV = float2(hR - hC, hU - hC) * bumpStrength;
+    // Symmetric central-difference partial derivatives (+dH/dU, +dH/dV) shade grooves inward without half-texel shift
+    float2 rawDeriv = float2(hR - hL, hU - hD) * 0.5 * bumpStrength;
+
+    // Soft-clamp gradient magnitude to <= 1.2 so steep rill walls never invert normals into pure black self-shadowing
+    float derivLen = length(rawDeriv);
+    dHdUV = (derivLen > 1.2) ? (rawDeriv * (1.2 / derivLen)) : rawDeriv;
 }
 
 // ==========================================
@@ -113,20 +122,31 @@ void GetTriplanarErosionFragment_float(
     out float OutErosionMask,
     out float3 OutErosionNormalWS)
 {
-    float3 nWS = normalize(GeoNormalWS);
+    float3 nWS = normalize(GeoNormalWS + float3(0.0, 1e-5, 0.0));
     float3 blendWeights = pow(abs(nWS), 4.0);
     blendWeights /= (blendWeights.x + blendWeights.y + blendWeights.z + 1e-5);
 
-    // Use dynamic texel width instead of hardcoding 1/512 so resolution changes remain accurate
+    // Use dynamic texel width broadcast by GlobalWeatherManager
     float texelSize = max(_ErosionHeightMap_TexelSize.x, 1e-4);
 
-    float maskX, maskY, maskZ;
-    float2 derivX, derivY, derivZ;
+    float maskX = 0.0, maskY = 0.0, maskZ = 0.0;
+    float2 derivX = float2(0.0, 0.0);
+    float2 derivY = float2(0.0, 0.0);
+    float2 derivZ = float2(0.0, 0.0);
 
-    // X-plane uses PosWS.zy (U = Z, V = Y) so V aligns with vertical gravity
-    SamplePlaneErosionDerivatives(PosWS.zy * ErosionScale, texelSize, BumpStrength, maskX, derivX);
-    SamplePlaneErosionDerivatives(PosWS.xz * ErosionScale, texelSize, BumpStrength, maskY, derivY);
-    SamplePlaneErosionDerivatives(PosWS.xy * ErosionScale, texelSize, BumpStrength, maskZ, derivZ);
+    // Skip texture lookups on projection planes with negligible triplanar contribution
+    if (blendWeights.x > 0.01)
+    {
+        SamplePlaneErosionDerivatives(PosWS.zy * ErosionScale, texelSize, BumpStrength, maskX, derivX);
+    }
+    if (blendWeights.y > 0.01)
+    {
+        SamplePlaneErosionDerivatives(PosWS.xz * ErosionScale, texelSize, BumpStrength, maskY, derivY);
+    }
+    if (blendWeights.z > 0.01)
+    {
+        SamplePlaneErosionDerivatives(PosWS.xy * ErosionScale, texelSize, BumpStrength, maskZ, derivZ);
+    }
 
     float attenuation = ComputeRainErosionAttenuation(nWS);
 
@@ -135,11 +155,8 @@ void GetTriplanarErosionFragment_float(
     OutErosionMask = saturate(sideMaskWeight * attenuation);
 
     // Map 2D plane derivatives (U, V) back into 3D World Space (X, Y, Z)
-    // For X-plane (PosWS.zy): derivX.x is d/dZ, derivX.y is d/dY
     float3 gradX_WS = float3(0.0, derivX.y, derivX.x);
-    // For Y-plane (PosWS.xz): derivY.x is d/dX, derivY.y is d/dZ
     float3 gradY_WS = float3(derivY.x, 0.0, derivY.y) * 0.35;
-    // For Z-plane (PosWS.xy): derivZ.x is d/dX, derivZ.y is d/dY
     float3 gradZ_WS = float3(derivZ.x, derivZ.y, 0.0);
 
     float3 surfaceGradientWS = (gradX_WS * blendWeights.x +

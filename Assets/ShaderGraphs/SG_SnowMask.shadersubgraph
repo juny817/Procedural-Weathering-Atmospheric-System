@@ -281,7 +281,7 @@
             "m_Id": "187ece298716455eba82d780724bfe73"
         },
         {
-            "m_Id": "d54f5462124f481caa7e698cd31b92ba"
+            "m_Id": "e5ab37e457e84a4c9497227f401fc1ef"
         }
     ],
     "synonyms": [
@@ -939,22 +939,6 @@
 
 {
     "m_SGVersion": 0,
-    "m_Type": "UnityEditor.ShaderGraph.Vector1MaterialSlot",
-    "m_ObjectId": "d54f5462124f481caa7e698cd31b92ba",
-    "m_Id": 7,
-    "m_DisplayName": "SnowCoverArea",
-    "m_SlotType": 1,
-    "m_Hidden": false,
-    "m_ShaderOutputName": "SnowCoverArea",
-    "m_StageCapability": 3,
-    "m_Value": 0.0,
-    "m_DefaultValue": 0.0,
-    "m_Labels": [],
-    "m_LiteralMode": false
-}
-
-{
-    "m_SGVersion": 0,
     "m_Type": "UnityEditor.ShaderGraph.SubGraphOutputNode",
     "m_ObjectId": "d58506599a4c4ac082b4ced69668c1ba",
     "m_Group": {
@@ -1044,6 +1028,22 @@
     "m_Property": {
         "m_Id": "824ed55da1b44e71b54cd34400133494"
     }
+}
+
+{
+    "m_SGVersion": 0,
+    "m_Type": "UnityEditor.ShaderGraph.Vector1MaterialSlot",
+    "m_ObjectId": "e5ab37e457e84a4c9497227f401fc1ef",
+    "m_Id": 7,
+    "m_DisplayName": "SnowMask",
+    "m_SlotType": 1,
+    "m_Hidden": false,
+    "m_ShaderOutputName": "SnowMask",
+    "m_StageCapability": 3,
+    "m_Value": 0.0,
+    "m_DefaultValue": 0.0,
+    "m_Labels": [],
+    "m_LiteralMode": false
 }
 
 {
