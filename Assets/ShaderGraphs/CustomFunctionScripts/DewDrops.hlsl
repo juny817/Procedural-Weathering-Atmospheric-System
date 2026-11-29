@@ -3,7 +3,7 @@
 
 #include "Assets/ShaderGraphs/CustomFunctionScripts/CustomNoiseLibrary.hlsl"
 
-// Evaluates a single 2D Voronoi cellular layer of hemispherical dew droplets in tangent space
+// Evaluates a single 2D Voronoi cellular layer of flattened, size-varied dew droplets in tangent space
 void EvaluatePlaneDewDrops(
     float2 uv,
     float dropScale,
@@ -19,10 +19,14 @@ void EvaluatePlaneDewDrops(
     float2 gridID = floor(scaledUV);
     float2 localFrac = frac(scaledUV);
 
+    // Clamp maximum radius to <= 0.5 so droplets never clip across neighboring cell boundaries
+    float maxRadius = clamp(dropSize, 0.01, 0.5);
+
     float minDistSq = 8.0;
     float2 nearestDiff = float2(0.0, 0.0);
+    float winningRadius = 0.0;
 
-    // Search 3x3 Voronoi neighborhood using squared distance to avoid 8 redundant sqrt() calls per plane
+    // Search 3x3 Voronoi neighborhood and keep only the closest droplet that actually covers this fragment
     [unroll]
         for (int y = -1; y <= 1; y++)
         {
@@ -32,35 +36,37 @@ void EvaluatePlaneDewDrops(
                 float2 neighbor = float2((float)x, (float)y);
                 float2 cellID = gridID + neighbor;
 
-                // Reuse library hash to decide whether a droplet spawns in this cell
                 float spawnChance = SimpleHash2D(cellID);
                 if (spawnChance > dropAmount)
                 {
                     continue;
                 }
 
+                // Introduce per-droplet radius variation to eliminate artificial uniform polka-dot patterns
+                float sizeRand = SimpleHash2D(cellID + float2(17.3, 31.7));
+                float cellRadius = maxRadius * lerp(0.45, 1.0, sizeRand);
+
                 float2 pointOffset = VoronoiHash2D(cellID);
                 float2 diff = neighbor + pointOffset - localFrac;
                 float distSq = dot(diff, diff);
 
-                if (distSq < minDistSq)
+                if (distSq < cellRadius * cellRadius && distSq < minDistSq)
                 {
                     minDistSq = distSq;
                     nearestDiff = diff;
+                    winningRadius = cellRadius;
                 }
             }
         }
 
-    // Clamp radius to <= 0.5 so droplets never clip across neighboring cell boundaries
-    float maxRadius = clamp(dropSize, 0.01, 0.5);
-
-    if (minDistSq < maxRadius * maxRadius)
+    if (winningRadius > 0.0)
     {
         float minDist = sqrt(minDistSq);
-        dropMask = 1.0 - smoothstep(maxRadius * 0.78, maxRadius, minDist);
+        dropMask = 1.0 - smoothstep(winningRadius * 0.72, winningRadius, minDist);
 
-        // Taper tangent slope smoothly to zero at the droplet rim to prevent sharp triplanar seam steps
-        float2 normalXY = (-nearestDiff / maxRadius) * dropMask;
+        // Flatten contact angle (~29 deg max slope) so opaque PBR shading catches crisp glints without dark clay undersides
+        const float contactAngleScale = 0.48;
+        float2 normalXY = (-nearestDiff / winningRadius) * dropMask * contactAngleScale;
         float xyLengthSq = min(dot(normalXY, normalXY), 1.0);
         float normalZ = sqrt(max(0.0, 1.0 - xyLengthSq));
 

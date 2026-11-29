@@ -10,8 +10,9 @@ public class GlobalWeatherManager : MonoBehaviour
     [SerializeField] private int mapResolution = 512;
     [SerializeField] private int threadGroupsPerFrame = 16; // 16 * 64 = 1024 droplets per frame
 
-    [Header("Global Weather Parameters")]
-    [Range(0f, 1f)] public float globalWetness = 0f;
+    [Header("Rain & Erosion Settings")]
+    [Tooltip("Controls active raindrop density/visibility and hydraulic erosion intensity.")]
+    [Range(0f, 1f)] public float rainIntensity = 0f;
     public bool enableErosion = false;
     [Range(0f, 0.01f)] public float maxDisplacementDepth = 0.003f;
 
@@ -23,18 +24,19 @@ public class GlobalWeatherManager : MonoBehaviour
     [Range(0.1f, 0.9f)] public float depositionSpeed = 0.3f;
     [Range(0.01f, 0.2f)] public float evaporationRate = 0.05f;
 
+    [Header("Wetness Settings")]
+    [Tooltip("Controls surface albedo darkening and wet-film specular smoothness independently of active rain.")]
+    [Range(0f, 1f)] public float globalWetness = 0f;
+
     [Header("Winter Weather Settings")]
     [Range(0f, 1f)] public float globalSnowCoverage = 0f;
     [Range(0f, 0.03f)] public float globalSnowThickness = 0f;
 
     [Header("Wind Settings")]
-    [Tooltip("The horizontal direction of the wind (e.g., 1,0 represents blowing along the X-axis).")]
+    [Tooltip("Horizontal wind direction on the XZ plane (e.g., (1, 0) blows along +X).")]
     public Vector2 windDirectionXZ = new Vector2(1f, 0f);
-    [Tooltip("Wind strength: 0 indicates vertical snowfall; the higher the value, the more sloping the snow line.")]
+    [Tooltip("Wind strength: 0 indicates vertical precipitation; higher values tilt snow and rain exposure.")]
     [Range(0f, 5f)] public float windStrength = 0f;
-
-    //[Header("Wet Settings")]
-    //[Range(0f, 1f)] public float globalWetness = 0f;
 
     [Header("Rust Settings")]
     [Range(-1f, 1f)] public float globalRustSpread = -1f;
@@ -47,9 +49,10 @@ public class GlobalWeatherManager : MonoBehaviour
     private int _kernelIndex = -1;
 
     // Cached global shader property IDs shared across all weathering materials
+    private static readonly int RainIntensityID = Shader.PropertyToID("_RainIntensity");
+    private static readonly int WetnessID = Shader.PropertyToID("_Wetness");
     private static readonly int SnowCoverageID = Shader.PropertyToID("_SnowCoverage");
     private static readonly int SnowThicknessID = Shader.PropertyToID("_SnowThickness");
-    private static readonly int WetnessID = Shader.PropertyToID("_Wetness");
     private static readonly int RustSpreadID = Shader.PropertyToID("_RustSpread");
     private static readonly int RustThicknessID = Shader.PropertyToID("_RustThickness");
     private static readonly int WindDirectionID = Shader.PropertyToID("_WindDirection");
@@ -57,7 +60,6 @@ public class GlobalWeatherManager : MonoBehaviour
     private static readonly int ErosionHeightMapID = Shader.PropertyToID("_ErosionHeightMap");
     private static readonly int ErosionTexelSizeID = Shader.PropertyToID("_ErosionHeightMap_TexelSize");
     private static readonly int MaxDisplacementID = Shader.PropertyToID("_MaxDisplacementDepth");
-    //private static readonly int RainIntensityID = Shader.PropertyToID("_RainIntensity");
 
     // Cached Compute Shader uniform IDs to eliminate per-frame string hashing
     private static readonly int MapResolutionID = Shader.PropertyToID("_MapResolution");
@@ -75,11 +77,11 @@ public class GlobalWeatherManager : MonoBehaviour
     private float _lastRainIntensity = -1f;
     private bool _lastEnableErosion = true;
     private float _lastMaxDisplacementDepth = -1f;
+    private float _lastWetness = -1f;
     private float _lastSnowCoverage = -1f;
     private float _lastSnowThickness = -1f;
     private Vector2 _lastWindDirection = Vector2.zero;
     private float _lastWindStrength = -1f;
-    private float _lastWetness = -1f;
     private float _lastRustSpread = -2f;
     private float _lastRustThickness = -1f;
     private bool _lastUseVertexAO = true;
@@ -121,8 +123,8 @@ public class GlobalWeatherManager : MonoBehaviour
 
     private void Update()
     {
-        // Execute GPGPU erosion simulation strictly during Play Mode when parameters are active
-        if (Application.isPlaying && globalWetness > 0f && enableErosion)
+        // Dispatch GPGPU hydraulic erosion strictly during Play Mode when active rain is falling
+        if (Application.isPlaying && rainIntensity > 0f && enableErosion)
         {
             DispatchHydraulicErosion();
         }
@@ -220,7 +222,8 @@ public class GlobalWeatherManager : MonoBehaviour
         erosionComputeShader.SetInt(MapResolutionID, mapResolution);
         erosionComputeShader.SetInt(MaxLifetimeID, 80);
         erosionComputeShader.SetFloat(InertiaID, inertia);
-        erosionComputeShader.SetFloat(SedimentCapacityID, sedimentCapacity * globalWetness);
+        // Scale sediment transport capacity by active rainfall intensity rather than static surface wetness
+        erosionComputeShader.SetFloat(SedimentCapacityID, sedimentCapacity * rainIntensity);
         erosionComputeShader.SetFloat(MinCapacityID, minCapacity);
         erosionComputeShader.SetFloat(ErosionSpeedID, erosionSpeed);
         erosionComputeShader.SetFloat(DepositionSpeedID, depositionSpeed);
@@ -233,13 +236,14 @@ public class GlobalWeatherManager : MonoBehaviour
 
     private bool HasWeatherChanged()
     {
-        return enableErosion != _lastEnableErosion ||
+        return rainIntensity != _lastRainIntensity ||
+               enableErosion != _lastEnableErosion ||
                maxDisplacementDepth != _lastMaxDisplacementDepth ||
+               globalWetness != _lastWetness ||
                globalSnowCoverage != _lastSnowCoverage ||
                globalSnowThickness != _lastSnowThickness ||
                windDirectionXZ != _lastWindDirection ||
                windStrength != _lastWindStrength ||
-               globalWetness != _lastWetness ||
                globalRustSpread != _lastRustSpread ||
                globalRustThickness != _lastRustThickness ||
                useVertexAO != _lastUseVertexAO;
@@ -247,13 +251,14 @@ public class GlobalWeatherManager : MonoBehaviour
 
     private void UpdateCache()
     {
+        _lastRainIntensity = rainIntensity;
         _lastEnableErosion = enableErosion;
         _lastMaxDisplacementDepth = maxDisplacementDepth;
+        _lastWetness = globalWetness;
         _lastSnowCoverage = globalSnowCoverage;
         _lastSnowThickness = globalSnowThickness;
         _lastWindDirection = windDirectionXZ;
         _lastWindStrength = windStrength;
-        _lastWetness = globalWetness;
         _lastRustSpread = globalRustSpread;
         _lastRustThickness = globalRustThickness;
         _lastUseVertexAO = useVertexAO;
@@ -263,17 +268,18 @@ public class GlobalWeatherManager : MonoBehaviour
     {
         float safeMaxDisplacement = Mathf.Clamp(maxDisplacementDepth, 0f, 0.01f);
         float safeSnowThickness = Mathf.Clamp(globalSnowThickness, 0f, 0.03f);
-        float safeRustThickness = Mathf.Clamp(globalRustThickness, 0f, 0.05f);
+        float safeRustThickness = Mathf.Clamp(globalRustThickness, 0f, 0.005f);
 
-        Vector3 finalSnowDirection = Vector3.up + new Vector3(windDirectionXZ.x, 0f, windDirectionXZ.y) * windStrength;
-        finalSnowDirection.Normalize();
+        Vector3 finalPrecipitationDir = Vector3.up + new Vector3(windDirectionXZ.x, 0f, windDirectionXZ.y) * windStrength;
+        finalPrecipitationDir.Normalize();
 
-        Shader.SetGlobalFloat(WetnessID, globalWetness);
+        Shader.SetGlobalFloat(RainIntensityID, rainIntensity);
         Shader.SetGlobalFloat(MaxDisplacementID, enableErosion ? safeMaxDisplacement : 0f);
+        Shader.SetGlobalFloat(WetnessID, globalWetness);
 
         Shader.SetGlobalFloat(SnowCoverageID, globalSnowCoverage);
         Shader.SetGlobalFloat(SnowThicknessID, safeSnowThickness);
-        Shader.SetGlobalVector(WindDirectionID, finalSnowDirection);
+        Shader.SetGlobalVector(WindDirectionID, finalPrecipitationDir);
 
         Shader.SetGlobalFloat(RustSpreadID, globalRustSpread);
         Shader.SetGlobalFloat(RustThicknessID, safeRustThickness);
@@ -311,10 +317,11 @@ public class GlobalWeatherManager : MonoBehaviour
 
     public void ResetWeatherAndErosion()
     {
+        rainIntensity = 0f;
         enableErosion = false;
+        globalWetness = 0f;
         globalSnowCoverage = 0f;
         globalSnowThickness = 0f;
-        globalWetness = 0f;
         globalRustSpread = -1f;
         globalRustThickness = 0f;
 

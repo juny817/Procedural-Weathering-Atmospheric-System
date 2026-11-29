@@ -7,8 +7,8 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: defaultMat
-  m_Shader: {fileID: 4800000, guid: 1795dd1565343904784ced38839bc5f7, type: 3}
+  m_Name: Mat_Bunny_Steel
+  m_Shader: {fileID: -6465566751694194690, guid: 0144ff4692290904dbb31940f4edb7c0, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -16,7 +16,7 @@ Material:
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
-  m_CustomRenderQueue: 2000
+  m_CustomRenderQueue: -1
   stringTagMap: {}
   disabledShaderPasses:
   - MOTIONVECTORS
@@ -28,11 +28,7 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
-    - _Base_Map:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _Bump:
+    - _BaseNormalMap:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
@@ -57,14 +53,18 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MainTex:
-        m_Texture: {fileID: 2800000, guid: 31188dd7422de5249bfb8fb26bfbb5d6, type: 3}
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MetalicMap:
+        m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MetallicGlossMap:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
-    - _MianTex:
+    - _MetallicMap:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
@@ -76,8 +76,8 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
-    - _SnowNormal:
-        m_Texture: {fileID: 0}
+    - _SnowNormalMap:
+        m_Texture: {fileID: 2800000, guid: 4ed093a5ab366254abd7dfe257159bbe, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SpecGlossMap:
@@ -101,7 +101,10 @@ Material:
     - _AddPrecomputedVelocity: 0
     - _AlphaClip: 0
     - _AlphaToMask: 0
-    - _BaseSmoothness: 0
+    - _BaseMetalic: 1
+    - _BaseMetallic: 1
+    - _BaseNormalStrength: 0
+    - _BaseSmoothness: 0.68
     - _Blend: 0
     - _BlendModePreserveSpecular: 1
     - _BumpScale: 1
@@ -111,52 +114,58 @@ Material:
     - _Cutoff: 0.5
     - _DetailAlbedoMapScale: 1
     - _DetailNormalMapScale: 1
+    - _DewDropAmount: 0.8
+    - _DewDropScale: 60
+    - _DewDropSize: 0.45
+    - _DewSmoothness: 0.92
     - _DstBlend: 0
     - _DstBlendAlpha: 0
     - _EnvironmentReflections: 1
-    - _GlossMapScale: 1
+    - _ErosionDarkenMultiplier: 0.5
+    - _ErosionNormalStrength: 3
+    - _ErosionScale: 2
+    - _GlossMapScale: 0
     - _Glossiness: 0
-    - _GlossyReflections: 1
+    - _GlossyReflections: 0
+    - _HeightInfluence: 0
     - _Metallic: 0
-    - _Mode: 0
-    - _NoiseIntensity: 0.3
-    - _NoiseScale: 5
     - _OcclusionStrength: 1
-    - _Parallax: 0.02
+    - _Parallax: 0.005
     - _QueueControl: 0
     - _QueueOffset: 0
     - _ReceiveShadows: 1
-    - _RustSmothness: 0
-    - _ShowCoverage: 0
-    - _Smoothness: 0
+    - _RustEdgeSoftness: 0.35
+    - _RustNoiseScale: 12
+    - _RustSmothness: 0.15
+    - _Smoothness: 0.5
     - _SmoothnessTextureChannel: 0
-    - _SnowDepth: 0
-    - _SnowLevel: 0.65
-    - _SnowNormalStrength: 1.5
-    - _SnowSmoothness: 0.1
-    - _SnowTilling: 10
+    - _SnowEdgeSoftness: 0.01
+    - _SnowNoiseIntensity: 0.3
+    - _SnowNoiseScale: 10
+    - _SnowNormalStrength: 0.8
+    - _SnowSmothness: 0.2
+    - _SnowTiling: 10
+    - _SnowWetSmoothness: 0.72
     - _SpecularHighlights: 1
     - _SrcBlend: 1
     - _SrcBlendAlpha: 1
     - _Surface: 0
-    - _UVSec: 0
+    - _WetDarkenMultiplier: 0.5
+    - _WetSmoothness: 0.8
     - _WorkflowMode: 1
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.9063317, g: 0.9063317, b: 0.9063317, a: 1}
-    - _Color: {r: 0.9063317, g: 0.9063317, b: 0.9063317, a: 1}
+    - _BaseColor: {r: 0.76862746, g: 0.78039217, b: 0.78039217, a: 1}
+    - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
-    - _MainCOlor: {r: 1, g: 1, b: 1, a: 1}
-    - _MainColor: {r: 1, g: 1, b: 1, a: 1}
-    - _RustColor: {r: 0.39215687, g: 0.15686277, b: 0.058823504, a: 1}
-    - _SnowColor: {r: 0.85660374, g: 0.59315765, b: 0.59315765, a: 1}
-    - _SnowDirection: {r: 0, g: 1, b: 0, a: 1}
+    - _RustColor: {r: 0.41132066, g: 0.20160896, b: 0.11718757, a: 1}
+    - _SnowColor: {r: 1, g: 1, b: 1, a: 1}
+    - _SnowWetTint: {r: 0.737255, g: 0.7921569, b: 0.8392157, a: 1}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
-    - _UpVector: {r: 0, g: 1, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
---- !u!114 &2778486217571070748
+--- !u!114 &558803821726145314
 MonoBehaviour:
   m_ObjectHideFlags: 11
   m_CorrespondingSourceObject: {fileID: 0}
