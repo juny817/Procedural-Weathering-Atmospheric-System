@@ -21,7 +21,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Lit
-  m_Shader: {fileID: -6465566751694194690, guid: 0144ff4692290904dbb31940f4edb7c0, type: 3}
+  m_Shader: {fileID: 4800000, guid: 933532a4fcc9baf4fa0491de14d08ed7, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -30,7 +30,8 @@ Material:
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: -1
-  stringTagMap: {}
+  stringTagMap:
+    RenderType: Opaque
   disabledShaderPasses:
   - MOTIONVECTORS
   m_LockedProperties: 
@@ -85,6 +86,10 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _MetallicMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MetallicSpecGlossMap:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -126,11 +131,13 @@ Material:
     - _AddPrecomputedVelocity: 0
     - _AlphaClip: 0
     - _AlphaToMask: 0
+    - _BaseMetallic: 0
     - _BaseNormalScale: 1
     - _BaseNormalStrength: 1
     - _BaseSmoothness: 0
     - _Blend: 0
     - _BlendModePreserveSpecular: 1
+    - _BlendOp: 0
     - _BumpScale: 1
     - _BumpStrength: 12
     - _ClearCoat: 0
@@ -143,12 +150,14 @@ Material:
     - _DewDropAmount: 0
     - _DewDropScale: 1
     - _DewDropSize: 1
+    - _DewSmoothness: 0.92
     - _DropAmount: 0
     - _DropScale: 1
     - _DropSize: 1
     - _DstBlend: 0
     - _DstBlendAlpha: 0
     - _EnvironmentReflections: 1
+    - _ErosionDarkenMultiplier: 0.5
     - _ErosionNormalStrength: 12
     - _ErosionScale: 1
     - _GlossMapScale: 1
@@ -168,9 +177,11 @@ Material:
     - _RustNoiseScale: 12
     - _RustSmothness: 0
     - _RustSpread: 0
+    - _SampleGI: 0
     - _Shininess: 1
     - _Smoothness: 0.5
     - _SmoothnessTextureChannel: 0
+    - _SnowEdgeSoftness: 0.01
     - _SnowNoiseIntensity: 0.227
     - _SnowNoiseScale: 2.05
     - _SnowNormalStrength: 1
@@ -178,6 +189,7 @@ Material:
     - _SnowSmothness: 0.1
     - _SnowTiling: 10
     - _SnowTilling: 10
+    - _SnowWetSmoothness: 0.72
     - _SpecSource: 0
     - _SpecularHighlights: 1
     - _SrcBlend: 1
@@ -185,6 +197,8 @@ Material:
     - _Surface: 0
     - _USEVERTEXAO: 0
     - _UVSec: 0
+    - _WetDarkenMultiplier: 0.35
+    - _WetSmoothness: 0.88
     - _WorkflowMode: 1
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
@@ -194,6 +208,7 @@ Material:
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _RustColor: {r: 0.39215687, g: 0.15686277, b: 0.058823504, a: 1}
     - _SnowColor: {r: 1, g: 1, b: 1, a: 1}
+    - _SnowWetTint: {r: 0.737255, g: 0.7921569, b: 0.8392157, a: 1}
     - _SpecColor: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
