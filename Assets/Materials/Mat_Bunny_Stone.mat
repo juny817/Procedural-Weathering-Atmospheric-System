@@ -115,7 +115,7 @@ Material:
     - _DetailAlbedoMapScale: 1
     - _DetailNormalMapScale: 1
     - _DewDropAmount: 0.8
-    - _DewDropScale: 60
+    - _DewDropScale: 90
     - _DewDropSize: 0.45
     - _DewSmoothness: 0.92
     - _DstBlend: 0
@@ -123,7 +123,7 @@ Material:
     - _EnvironmentReflections: 1
     - _ErosionDarkenMultiplier: 0.5
     - _ErosionNormalStrength: 3
-    - _ErosionScale: 2
+    - _ErosionScale: 0.7
     - _GlossMapScale: 0
     - _Glossiness: 0
     - _GlossyReflections: 0
@@ -150,6 +150,7 @@ Material:
     - _SrcBlend: 1
     - _SrcBlendAlpha: 1
     - _Surface: 0
+    - _WeatheringWeight: 1
     - _WetDarkenMultiplier: 0.5
     - _WetSmoothness: 0.62
     - _WorkflowMode: 1

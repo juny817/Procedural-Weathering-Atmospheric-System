@@ -114,9 +114,9 @@ Material:
     - _Cutoff: 0.5
     - _DetailAlbedoMapScale: 1
     - _DetailNormalMapScale: 1
-    - _DewDropAmount: 0.8
-    - _DewDropScale: 60
-    - _DewDropSize: 0.45
+    - _DewDropAmount: 1
+    - _DewDropScale: 90
+    - _DewDropSize: 0.22
     - _DewSmoothness: 0.92
     - _DstBlend: 0
     - _DstBlendAlpha: 0
@@ -150,6 +150,7 @@ Material:
     - _SrcBlend: 1
     - _SrcBlendAlpha: 1
     - _Surface: 0
+    - _WeatheringWeight: 1
     - _WetDarkenMultiplier: 0.5
     - _WetSmoothness: 0.8
     - _WorkflowMode: 1

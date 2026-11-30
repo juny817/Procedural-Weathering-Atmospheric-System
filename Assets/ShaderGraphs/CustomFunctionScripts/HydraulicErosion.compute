@@ -1,70 +1,141 @@
+#pragma kernel InitTopography
 #pragma kernel CSMain
 
+// Read-write single channel texture
+// Used to store accumulate erosion height/depth
 RWTexture2D<float> _ErosionHeightMap;
 
-int _MapResolution;
-int _MaxLifetime;
-float _Inertia;
-float _SedimentCapacity;
-float _MinCapacity;
-float _ErosionSpeed;
-float _DepositionSpeed;
-float _EvaporationRate;
-float _Gravity;
-float _FrameSeed;
+// Static micro-topography: written once in InitTopography (UAV), read-only in CSMain (SRV) for DX12 cache efficiency
+RWTexture2D<float> _MicroTopographyWrite;
+Texture2D<float> _MicroTopographyRead;
 
-float2 Hash22(float2 p)
+// Side resolution of heightmap
+int _MapResolution;
+
+// Maximum simulation steps per droplet
+// Higher value carve longer channels
+// GPU cost per dispatch also will increase
+int _MaxLifetime;
+
+// Inertia weight blending previous velocity direction with the local height gradient
+// Low values snap harshly to gradients 
+// Higher values produce smoother, meandering channels
+float _Inertia;
+
+// Scales how much sediment a droplet can carry given its water volume
+float _SedimentCapacity;
+
+// Lower bound on sediment capacity
+// Prevents capacity from collapsing to 0 on flat areas, avoiding sudden sediment spikes
+float _MinCapacity;
+
+// Fraction of the capacity deficit carved from the heightmap per step when carried sediment is below capacity
+// Higher values dig deeper grooves faster
+float _ErosionSpeed;
+
+// Fraction of excess sediment deposited back onto the heightmap per step 
+// when over capacity or moving uphill, smoothing channel beds and forming alluvial buildup
+float _DepositionSpeed;
+
+// Fraction of water volume lost each step
+float _EvaporationRate;
+
+// Governs downhill acceleration
+// Higher values increase flow velocity and erosive energy on steep slopes.
+float _Gravity;
+
+float _FrameCount;
+
+// ============================================================================
+// Integer PCG Hash (avoids GPU SFU sin() bottleneck and float precision drift)
+// ============================================================================
+uint PcgHash(uint v)
 {
-    p = float2(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3)));
-    return frac(sin(p) * 43758.5453123);
+    uint state = v * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
 }
 
-float ValueNoise(float2 p)
+float Hash21Uint(uint2 p, uint seed)
 {
-    float2 i = floor(p);
+    uint h = PcgHash(p.x + PcgHash(p.y + PcgHash(seed)));
+    return (float) h * (1.0 / 4294967296.0);
+}
+
+// ============================================================================
+// Seamless Periodic Value Noise (eliminates UV wrap cliffs at texture borders)
+// ============================================================================
+float PeriodicValueNoise(float2 uv, uint2 period, uint seed)
+{
+    float2 p = uv * (float2) period;
+    uint2 i0 = (uint2) floor(p);
     float2 f = frac(p);
     float2 u = f * f * (3.0 - 2.0 * f);
 
-    float a = Hash22(i + float2(0.0, 0.0)).x;
-    float b = Hash22(i + float2(1.0, 0.0)).x;
-    float c = Hash22(i + float2(0.0, 1.0)).x;
-    float d = Hash22(i + float2(1.0, 1.0)).x;
+    // Wrap lattice coordinates modulo period for exact tileable continuity
+    uint2 c00 = i0 % period;
+    uint2 c10 = (i0 + uint2(1u, 0u)) % period;
+    uint2 c01 = (i0 + uint2(0u, 1u)) % period;
+    uint2 c11 = (i0 + uint2(1u, 1u)) % period;
+
+    float a = Hash21Uint(c00, seed);
+    float b = Hash21Uint(c10, seed);
+    float c = Hash21Uint(c01, seed);
+    float d = Hash21Uint(c11, seed);
 
     return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
 }
 
-// Anisotropic micro-topography elongated vertically to guide realistic dendritic rills
-float FractalMicroTopography(float2 uv)
+// ============================================================================
+// Kernel 0: One-Time Static Micro-Topography Pre-Bake (runs once on init/resize)
+// ============================================================================
+[numthreads(8, 8, 1)]
+void InitTopography(uint3 id : SV_DispatchThreadID)
 {
+    if (id.x >= (uint) _MapResolution || id.y >= (uint) _MapResolution)
+    {
+        return;
+    }
+
+    float2 uv = (float2) id.xy / (float) _MapResolution;
+
+    // Anisotropic 3-octave periodic fBm elongated vertically to guide dendritic rills
     float n = 0.0;
-    n += ValueNoise(uv * float2(10.0, 5.0)) * 0.55;
-    n += ValueNoise(uv * float2(24.0, 12.0) + float2(4.2, 1.7)) * 0.30;
-    n += ValueNoise(uv * float2(56.0, 28.0) + float2(8.9, 3.1)) * 0.15;
-    return n;
+    n += PeriodicValueNoise(uv, uint2(10u, 5u), 101u) * 0.55;
+    n += PeriodicValueNoise(uv, uint2(24u, 12u), 202u) * 0.30;
+    n += PeriodicValueNoise(uv, uint2(56u, 28u), 303u) * 0.15;
+
+    _MicroTopographyWrite[id.xy] = n;
 }
 
+// Branchless bitmask coordinate wrapping (requires power-of-two _MapResolution)
 int2 WrapCoord(int2 coord)
 {
     uint mask = (uint) _MapResolution - 1u;
     return int2((uint) coord.x & mask, (uint) coord.y & mask);
 }
 
+// Evaluates flow potential using pre-baked SRV topography minus established groove attraction
 float SampleChannelPotential(int2 coord)
 {
     int2 c = WrapCoord(coord);
     float eroded = _ErosionHeightMap[c];
-    float2 uv = (float2) c / (float) _MapResolution;
-
-    // Strong attraction into established channels so new droplets follow existing streams
-    // rather than carving new parallel tracks everywhere
-    float grooveAttraction = min(eroded, 0.65) * 0.28;
-    return FractalMicroTopography(uv) - grooveAttraction;
+    float grooveAttraction = min(eroded, 0.75) * 0.55;
+    return _MicroTopographyRead[c] - grooveAttraction;
 }
 
+// ============================================================================
+// Kernel 1: Per-Frame Particle Hydraulic Erosion Simulation
+// ============================================================================
 [numthreads(64, 1, 1)]
 void CSMain(uint3 id : SV_DispatchThreadID)
 {
-    float2 randNorm = Hash22(float2((float) id.x * 1.31, _FrameSeed * 17.53));
+    uint frameSeed = (uint) _FrameCount;
+    float2 randNorm = float2(
+        Hash21Uint(uint2(id.x, frameSeed), 11u),
+        Hash21Uint(uint2(id.x, frameSeed), 29u)
+    );
+
     float mapSize = (float) _MapResolution;
     float2 pos = randNorm * mapSize;
 
@@ -73,7 +144,6 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     float water = 1.0;
     float sediment = 0.0;
 
-    // Respect lifetime uniform from GlobalWeatherManager while guarding against invalid zero/extreme counts
     int maxSteps = clamp(_MaxLifetime, 1, 128);
 
     [loop]
@@ -82,22 +152,25 @@ void CSMain(uint3 id : SV_DispatchThreadID)
         int2 coord = (int2) floor(pos);
         float2 cellOffset = frac(pos);
 
+        float hC = SampleChannelPotential(coord);
         float hL = SampleChannelPotential(coord + int2(-1, 0));
         float hR = SampleChannelPotential(coord + int2(1, 0));
         float hD = SampleChannelPotential(coord + int2(0, -1));
         float hU = SampleChannelPotential(coord + int2(0, 1));
 
-        // Moderate lateral pull with strong vertical gravity dominance
+        // Moderate lateral pull with vertical gravity bias for sloped/vertical mesh surfaces
         float gradX = (hR - hL) * 10.0;
-        float gradY = (hU - hD) * 3.0 + 1.15;
+        float gradY = (hU - hD) * 3.0 + 0.75;
 
         float2 targetDir = normalize(float2(-gradX, -max(0.55, gradY)));
         dir = normalize(lerp(targetDir, dir, _Inertia));
 
-        pos += dir * 0.85;
-        pos = fmod(pos + mapSize, mapSize);
+        float2 nextPos = fmod(pos + dir * 0.85 + mapSize, mapSize);
+        float hNext = SampleChannelPotential((int2) floor(nextPos));
 
-        float slope = length(float2(gradX * 0.08, gradY));
+        // Combine local potential drop with vertical gravity component and friction damping
+        float signedDrop = (hC - hNext) + max(0.0, -dir.y) * 0.08;
+        float slope = max(0.01, abs(signedDrop) * 6.0 + length(float2(gradX * 0.06, gradY * 0.45)));
         float capacity = max(_MinCapacity, slope * speed * water * _SedimentCapacity * 0.03);
 
         int2 c00 = WrapCoord(coord);
@@ -105,7 +178,11 @@ void CSMain(uint3 id : SV_DispatchThreadID)
         int2 c01 = WrapCoord(coord + int2(0, 1));
         int2 c11 = WrapCoord(coord + int2(1, 1));
 
-        float currentDepth = _ErosionHeightMap[c00];
+        // Cache 2x2 neighborhood once to avoid redundant UAV reads and compute bilinear depth
+        float d00 = _ErosionHeightMap[c00];
+        float d10 = _ErosionHeightMap[c10];
+        float d01 = _ErosionHeightMap[c01];
+        float d11 = _ErosionHeightMap[c11];
 
         float w00 = (1.0 - cellOffset.x) * (1.0 - cellOffset.y);
         float w10 = cellOffset.x * (1.0 - cellOffset.y);
@@ -117,26 +194,27 @@ void CSMain(uint3 id : SV_DispatchThreadID)
             float deposit = (sediment - capacity) * _DepositionSpeed * 0.25;
             sediment -= deposit;
 
-            // Distribute deposited sediment bilinearly to match erosion footprint and prevent single-texel artifacts
-            _ErosionHeightMap[c00] = max(0.0, _ErosionHeightMap[c00] - deposit * w00);
-            _ErosionHeightMap[c10] = max(0.0, _ErosionHeightMap[c10] - deposit * w10);
-            _ErosionHeightMap[c01] = max(0.0, _ErosionHeightMap[c01] - deposit * w01);
-            _ErosionHeightMap[c11] = max(0.0, _ErosionHeightMap[c11] - deposit * w11);
+            _ErosionHeightMap[c00] = max(0.0, d00 - deposit * w00);
+            _ErosionHeightMap[c10] = max(0.0, d10 - deposit * w10);
+            _ErosionHeightMap[c01] = max(0.0, d01 - deposit * w01);
+            _ErosionHeightMap[c11] = max(0.0, d11 - deposit * w11);
         }
         else
         {
-            // Asymptotic bedrock resistance: deeper grooves resist further excavation
+            float currentDepth = d00 * w00 + d10 * w10 + d01 * w01 + d11 * w11;
             float bedrockResistance = saturate(1.0 - currentDepth * 0.88);
             float erode = min((capacity - sediment) * _ErosionSpeed * 0.04 * bedrockResistance, 0.004);
             sediment += erode;
 
-            _ErosionHeightMap[c00] = min(0.95, _ErosionHeightMap[c00] + erode * w00);
-            _ErosionHeightMap[c10] = min(0.95, _ErosionHeightMap[c10] + erode * w10);
-            _ErosionHeightMap[c01] = min(0.95, _ErosionHeightMap[c01] + erode * w01);
-            _ErosionHeightMap[c11] = min(0.95, _ErosionHeightMap[c11] + erode * w11);
+            _ErosionHeightMap[c00] = min(0.95, d00 + erode * w00);
+            _ErosionHeightMap[c10] = min(0.95, d10 + erode * w10);
+            _ErosionHeightMap[c01] = min(0.95, d01 + erode * w01);
+            _ErosionHeightMap[c11] = min(0.95, d11 + erode * w11);
         }
 
-        speed = clamp(sqrt(speed * speed + slope * _Gravity * 0.04), 0.5, 2.2);
+        // Advance droplet with friction damping (0.92) so flat/uphill steps decelerate naturally
+        pos = nextPos;
+        speed = clamp(sqrt(max(0.0, speed * speed * 0.92 + signedDrop * _Gravity * 0.35)), 0.45, 2.2);
         water *= (1.0 - _EvaporationRate * 0.45);
 
         if (water < 0.02)
