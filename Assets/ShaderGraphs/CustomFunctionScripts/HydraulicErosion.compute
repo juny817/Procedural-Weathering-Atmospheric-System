@@ -44,7 +44,7 @@ float _EvaporationRate;
 // Higher values increase flow velocity and erosive energy on steep slopes.
 float _Gravity;
 
-float _FrameCount;
+int _FrameCount;
 
 // ============================================================================
 // Integer PCG Hash (avoids GPU SFU sin() bottleneck and float precision drift)

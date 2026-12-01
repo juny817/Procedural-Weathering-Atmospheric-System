@@ -38,6 +38,9 @@ float ComputeRainErosionAttenuation(float3 nWS)
 // ==========================================
 // 1. Vertex Stage Function: ApplyTriplanarErosionVertex
 // ==========================================
+// ==========================================
+// 1. Vertex Stage Function: ApplyTriplanarErosionVertex
+// ==========================================
 void ApplyTriplanarErosionVertex_float(
     float3 PosOS,
     float3 NormalOS,
@@ -46,11 +49,11 @@ void ApplyTriplanarErosionVertex_float(
     float ErosionScale,
     out float3 OutDisplacedPosOS)
 {
-    float3 nWS = normalize(NormalWS);
+    float3 nWS = normalize(NormalWS + float3(0.0, 1e-5, 0.0));
     float3 weights = pow(abs(nWS), 4.0);
     weights /= (weights.x + weights.y + weights.z + 1e-5);
 
-    // CRITICAL FIX: Use PosWS.zy for X-plane so uv.y is ALWAYS PosWS.y (World Vertical) on side walls
+    // Use PosWS.zy for X-plane so uv.y always maps to World Vertical (PosWS.y) on side walls
     float2 uvX = PosWS.zy * ErosionScale;
     float2 uvY = PosWS.xz * ErosionScale;
     float2 uvZ = PosWS.xy * ErosionScale;
@@ -62,9 +65,15 @@ void ApplyTriplanarErosionVertex_float(
     float attenuation = ComputeRainErosionAttenuation(nWS);
     float erodedDepth = saturate((hX * weights.x + hY * weights.y + hZ * weights.z) * attenuation);
 
-    // Cap physical vertex indentation to prevent mesh self-intersection
+    // Cap physical vertex indentation strictly in World-Space meters
     float safeDisplacement = min(_MaxDisplacementDepth, 0.01);
-    OutDisplacedPosOS = PosOS - normalize(NormalOS + float3(0.0, 1e-5, 0.0)) * (erodedDepth * safeDisplacement);
+
+    // Compute inward displacement in World Space so arbitrary Transform.Scale (e.g., 100x Blender FBX)
+    // or non-uniform scaling never amplifies the offset, then map the delta back to Object Space
+    float3 displacementWS = -nWS * (erodedDepth * safeDisplacement);
+    float3 displacementOS = mul((float3x3)GetWorldToObjectMatrix(), displacementWS);
+
+    OutDisplacedPosOS = PosOS + displacementOS;
 }
 
 void ApplyTriplanarErosionVertex_half(
