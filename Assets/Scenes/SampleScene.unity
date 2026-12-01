@@ -814,9 +814,29 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 821906882126b4f4c8aa632a462f4bc5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GlobalWeatherManager
+  erosionComputeShader: {fileID: 0}
+  mapResolution: 512
+  threadGroupsPerFrame: 16
+  erosionMode: 0
+  preCookedHeightMap: {fileID: 0}
+  preCookIterations: 2000
+  preCookSeed: 1337
+  preCookRainIntensity: 0.9
+  preCookSaveFolder: Assets/Textures/BakedErosion
+  rainIntensity: 0
+  enableErosion: 0
+  maxDisplacementDepth: 0.003
+  inertia: 0.18
+  sedimentCapacity: 4
+  minCapacity: 0.01
+  erosionSpeed: 0.3
+  depositionSpeed: 0.3
+  evaporationRate: 0.1
+  globalWetness: 1
   globalSnowCoverage: 1
   globalSnowThickness: 0.02
-  globalWetness: 1
+  windDirectionXZ: {x: 1, y: 0}
+  windStrength: 0
   globalRustSpread: 0.57
   globalRustThickness: 0
   useVertexAO: 0

@@ -1,6 +1,12 @@
-﻿using System.IO;
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Debug = UnityEngine.Debug;
+using Object = UnityEngine.Object;
+
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -24,7 +30,6 @@ public class GlobalWeatherManager : MonoBehaviour
     [Tooltip("Controls simulation speed & GPU cost without altering groove physics (16 * 64 = 1024 droplets/frame).")]
     [SerializeField] private int threadGroupsPerFrame = 16;
 
-
     [Header("Pre-Cook / Baking Settings")]
     [SerializeField] private ErosionSimulationMode erosionMode = ErosionSimulationMode.RealTimeOnly;
     [SerializeField] private Texture2D preCookedHeightMap;
@@ -40,8 +45,15 @@ public class GlobalWeatherManager : MonoBehaviour
     [Range(0f, 1f)] public float rainIntensity = 0f;
     [Tooltip("Enables real-time GPGPU erosion dispatch in RealTimeOnly and PreCookedHybrid modes.")]
     public bool enableErosion = false;
-    [Tooltip("Sets actual 3D vertex indentation depth in object-space units.")]
-    [Range(0f, 0.01f)] public float maxDisplacementDepth = 0.003f;
+    [Tooltip("Sets actual 3D vertex indentation depth in world-space meters.")]
+    [Range(0f, 1.0f)] public float maxDisplacementDepth = 0.003f;
+
+    [Header("Runtime Stop & Completion Diagnostics")]
+    [Tooltip("Automatically stops real-time erosion dispatch after this many frames (0 = unlimited).")]
+    [Min(0)][SerializeField] private int maxRuntimeIterations = 3000;
+    [Tooltip("Performs a one-time scene scan on stop to list affected renderers. Disable during Profiler benchmarks.")]
+    [SerializeField] private bool logAffectedSceneObjects = true;
+    [SerializeField] private string weatheringShaderName = "Shader Graphs/MasterWeatheringShader";
 
     [Header("Hydraulic Erosion Physics Constants")]
     [Tooltip("Lower = droplets snap tightly to micro-bumps; Higher = smoother, sweeping channels.")]
@@ -72,7 +84,7 @@ public class GlobalWeatherManager : MonoBehaviour
     [Range(0f, 5f)] public float windStrength = 0f;
 
     [Header("Rust Settings")]
-    [Range(-1f, 1f)] public float globalRustSpread = -1f;
+    [Range(0f, 1f)] public float globalRustSpread = 0f;
     [Range(0f, 0.005f)] public float globalRustThickness = 0f;
 
     [Header("Other Settings")]
@@ -83,6 +95,13 @@ public class GlobalWeatherManager : MonoBehaviour
     private int _kernelIndex = -1;
     private int _initTopographyKernel = -1;
     private bool _pipelineDirty = false;
+
+    // Runtime erosion session tracking for completion logging
+    private int _runtimeIterationCount = 0;
+    private bool _isErosionSessionActive = false;
+    private bool _runtimeLimitReached = false;
+    private readonly Stopwatch _wallClockWatch = new Stopwatch();
+    private readonly Stopwatch _cpuDispatchWatch = new Stopwatch();
 
     // Cached global shader property IDs shared across all weathering materials
     private static readonly int RainIntensityID = Shader.PropertyToID("_RainIntensity");
@@ -137,6 +156,7 @@ public class GlobalWeatherManager : MonoBehaviour
     private float _lastRustSpread = -2f;
     private float _lastRustThickness = -1f;
     private bool _lastUseVertexAO = true;
+    private ComputeShader _lastErosionComputeShader;
 
     private void Awake()
     {
@@ -166,8 +186,6 @@ public class GlobalWeatherManager : MonoBehaviour
         mapResolution = Mathf.Clamp(Mathf.ClosestPowerOfTwo(Mathf.Max(64, mapResolution)), 64, 2048);
         threadGroupsPerFrame = Mathf.Clamp(threadGroupsPerFrame, 1, 128);
         preCookIterations = Mathf.Clamp(preCookIterations, 10, 5000);
-        _kernelIndex = -1;
-        _initTopographyKernel = -1;
 
         if (windDirectionXZ.sqrMagnitude < 0.001f)
         {
@@ -175,8 +193,14 @@ public class GlobalWeatherManager : MonoBehaviour
         }
         windDirectionXZ.Normalize();
 
-        // Defer RenderTexture reallocation to Update() to avoid Unity OnValidate lifecycle warnings
-        _pipelineDirty = true;
+        // Mark pipeline dirty ONLY when structural GPU resources or mode change;
+        // toggling enableErosion or adjusting weather sliders must preserve the accumulated heightmap
+        if (HasPipelineConfigChanged())
+        {
+            _kernelIndex = -1;
+            _initTopographyKernel = -1;
+            _pipelineDirty = true;
+        }
 
         if (isActiveAndEnabled)
         {
@@ -203,7 +227,28 @@ public class GlobalWeatherManager : MonoBehaviour
         // Dispatch GPGPU hydraulic erosion strictly during Play Mode for RealTimeOnly and PreCookedHybrid modes
         if (ShouldDispatchRealtimeErosion())
         {
+            if (!_isErosionSessionActive)
+            {
+                _isErosionSessionActive = true;
+                // Resume stopwatch without resetting prior active time so pause/resume sessions accumulate accurately
+                _wallClockWatch.Start();
+            }
+
+            _cpuDispatchWatch.Start();
             DispatchHydraulicErosion();
+            _cpuDispatchWatch.Stop();
+
+            _runtimeIterationCount++;
+
+            if (maxRuntimeIterations > 0 && _runtimeIterationCount >= maxRuntimeIterations)
+            {
+                NotifyErosionDispatchStopped($"Reached Max Runtime Iterations: {maxRuntimeIterations}", waitForGpu: true);
+            }
+        }
+        else if (_isErosionSessionActive)
+        {
+            // Triggered when user disables enableErosion or lowers rainIntensity to 0 during Play Mode
+            NotifyErosionDispatchStopped("Stopped Manually (Disabled or Rain = 0)", waitForGpu: true);
         }
 
         if (HasWeatherChanged())
@@ -236,11 +281,24 @@ public class GlobalWeatherManager : MonoBehaviour
             return false;
         }
 
+        if (maxRuntimeIterations > 0 && _runtimeIterationCount >= maxRuntimeIterations)
+        {
+            return false;
+        }
+
         return enableErosion && rainIntensity > 0.001f;
     }
 
     private void InitializeErosionPipeline()
     {
+        // Flush completion report before releasing or resetting active runtime RenderTextures
+        if (_isErosionSessionActive)
+        {
+            NotifyErosionDispatchStopped($"Pipeline Reinitialized ({erosionMode})", waitForGpu: false);
+        }
+
+        ResetRuntimeErosionTracking();
+
         if (erosionMode == ErosionSimulationMode.PreCookedStatic)
         {
             // Release runtime UAV textures so PreCookedStatic incurs zero Compute Shader and RT overhead
@@ -397,7 +455,8 @@ public class GlobalWeatherManager : MonoBehaviour
     {
         return erosionMode != _lastErosionMode ||
                preCookedHeightMap != _lastPreCookedHeightMap ||
-               mapResolution != _lastMapResolution;
+               mapResolution != _lastMapResolution ||
+               erosionComputeShader != _lastErosionComputeShader;
     }
 
     private bool HasWeatherChanged()
@@ -429,6 +488,7 @@ public class GlobalWeatherManager : MonoBehaviour
         _lastRustSpread = globalRustSpread;
         _lastRustThickness = globalRustThickness;
         _lastUseVertexAO = useVertexAO;
+        _lastErosionComputeShader = erosionComputeShader;
     }
 
     private void UpdateWeather()
@@ -543,6 +603,8 @@ public class GlobalWeatherManager : MonoBehaviour
         globalRustSpread = -1f;
         globalRustThickness = 0f;
 
+        ResetRuntimeErosionTracking();
+
         if (erosionMode == ErosionSimulationMode.PreCookedHybrid && preCookedHeightMap != null && _erosionHeightMap != null)
         {
             // Restore runtime UAV heightmap back to the pre-cooked baseline
@@ -555,6 +617,127 @@ public class GlobalWeatherManager : MonoBehaviour
 
         UpdateWeather();
         UpdateCache();
+    }
+
+    /// <summary>
+    /// Resets runtime iteration counters and diagnostic timers for a fresh erosion run.
+    /// </summary>
+    public void ResetRuntimeErosionTracking()
+    {
+        _runtimeIterationCount = 0;
+        _isErosionSessionActive = false;
+        _runtimeLimitReached = false;
+        _wallClockWatch.Reset();
+        _cpuDispatchWatch.Reset();
+    }
+
+    /// <summary>
+    /// Finalizes the active real-time erosion session and optionally enqueues a 1x1 (4-byte)
+    /// AsyncGPUReadback barrier so completion time reflects actual GPU execution finish.
+    /// </summary>
+    private void NotifyErosionDispatchStopped(string stopReason, bool waitForGpu)
+    {
+        _isErosionSessionActive = false;
+
+        int completedIterations = _runtimeIterationCount;
+        int totalDroplets = completedIterations * threadGroupsPerFrame * 64;
+        double cpuDispatchMs = _cpuDispatchWatch.Elapsed.TotalMilliseconds;
+        string controllerName = gameObject.name;
+
+        if (!waitForGpu || _erosionHeightMap == null || !_erosionHeightMap.IsCreated() || !SystemInfo.supportsAsyncGPUReadback)
+        {
+            _wallClockWatch.Stop();
+            EmitCompletionLog(controllerName, stopReason, completedIterations, totalDroplets,
+                _wallClockWatch.Elapsed.TotalSeconds, cpuDispatchMs, gpuConfirmed: false);
+            return;
+        }
+
+        // Single-texel readback acts as a non-blocking GPU execution fence without stalling the main thread
+        AsyncGPUReadback.Request(_erosionHeightMap, 0, 0, 1, 0, 1, 0, 1, TextureFormat.RFloat, request =>
+        {
+            double elapsedSeconds = _wallClockWatch.Elapsed.TotalSeconds;
+            // Pause stopwatch only if erosion was not immediately re-enabled before GPU readback completed
+            if (!_isErosionSessionActive)
+            {
+                _wallClockWatch.Stop();
+            }
+
+            if (request.hasError)
+            {
+                Debug.LogError($"[GlobalWeatherManager] GPU readback failed while confirming erosion stop on '{controllerName}'.");
+                return;
+            }
+
+            EmitCompletionLog(controllerName, stopReason, completedIterations, totalDroplets,
+                elapsedSeconds, cpuDispatchMs, gpuConfirmed: true);
+        });
+    }
+
+    /// <summary>
+    /// Formats and emits the completion report strictly after GPU synchronization (when enabled),
+    /// ensuring the header timestamp and elapsed duration match actual execution completion.
+    /// </summary>
+    private void EmitCompletionLog(
+        string controllerName,
+        string stopReason,
+        int iterations,
+        int totalDroplets,
+        double wallClockSeconds,
+        double cpuDispatchMs,
+        bool gpuConfirmed)
+    {
+        string affectedSummary = (logAffectedSceneObjects && this != null)
+            ? CollectAffectedObjectNames()
+            : "Skipped (diagnostic scan disabled)";
+
+        Object contextObj = this != null ? this : null;
+
+        // Capture wall-clock timestamp and Play Mode time at actual completion (post-GPU readback)
+        string completedTimestamp = DateTime.Now.ToString("HH:mm:ss.fff");
+        float playModeTime = Time.time;
+
+        Debug.Log(
+            $"[GlobalWeatherManager] Erosion Dispatch Stopped ({stopReason} | Completed at {completedTimestamp}, PlayTime: {playModeTime:F2}s, Elapsed: {wallClockSeconds:F3}s)\n" +
+            $"Controller Obj: {controllerName} | Mode: {erosionMode} | GPU Confirmed: {gpuConfirmed}\n" +
+            $"Iterations: {iterations} ({totalDroplets:N0} droplets) | Accumulated CPU Dispatch: {cpuDispatchMs:F3}ms\n" +
+            $"Affected Scene Objects ({weatheringShaderName}): {affectedSummary}",
+            contextObj
+        );
+    }
+
+    /// <summary>
+    /// Performs a one-time scene scan strictly upon stop using sharedMaterials to avoid material instancing leaks.
+    /// </summary>
+    private string CollectAffectedObjectNames()
+    {
+        Renderer[] renderers = FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+        List<string> affectedNames = new List<string>();
+
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Material[] sharedMats = renderers[i].sharedMaterials;
+            bool usesWeathering = false;
+
+            for (int m = 0; m < sharedMats.Length; m++)
+            {
+                if (sharedMats[m] != null &&
+                    sharedMats[m].shader != null &&
+                    sharedMats[m].shader.name == weatheringShaderName)
+                {
+                    usesWeathering = true;
+                    break;
+                }
+            }
+
+            if (usesWeathering)
+            {
+                affectedNames.Add(renderers[i].gameObject.name);
+            }
+        }
+
+        return affectedNames.Count > 0
+            ? $"{affectedNames.Count} objects -> [{string.Join(", ", affectedNames)}]"
+            : "0 objects found (verify weatheringShaderName matches Shader Graph name)";
     }
 
 #if UNITY_EDITOR
@@ -582,6 +765,8 @@ public class GlobalWeatherManager : MonoBehaviour
 
         try
         {
+            Stopwatch bakeWatch = Stopwatch.StartNew();
+
             tempHeightRT = new RenderTexture(mapResolution, mapResolution, 0, RenderTextureFormat.RFloat)
             {
                 enableRandomWrite = true,
@@ -632,6 +817,8 @@ public class GlobalWeatherManager : MonoBehaviour
             // Step 3: Read back exact 32-bit float data without DX12 ReadPixels issues or 8-bit PNG banding
             AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(tempHeightRT, 0, TextureFormat.RFloat);
             request.WaitForCompletion();
+
+            bakeWatch.Stop();
 
             if (request.hasError)
             {
@@ -690,8 +877,10 @@ public class GlobalWeatherManager : MonoBehaviour
 
             int totalDroplets = safeIterations * threadGroupsPerFrame * 64;
             Debug.Log(
-                $"[GlobalWeatherManager] Pre-cooked {safeIterations} iterations ({totalDroplets:N0} droplets) to: {assetPath}\n" +
-                $"[PreCook Stats] MaxDepth={maxDepth:F4}, AvgDepth={avgDepth:F4}, Carved(>0.05)={carvedPercent:F1}%, ActiveMode={erosionMode}");
+                 $"[GlobalWeatherManager] Pre-cooked {safeIterations} iterations ({totalDroplets:N0} droplets) " +
+                 $"on '{gameObject.name}' in {bakeWatch.Elapsed.TotalSeconds:F3}s -> {assetPath}\n" +
+                 $"[PreCook Stats] MaxDepth={maxDepth:F4}, AvgDepth={avgDepth:F4}, Carved(>0.05)={carvedPercent:F1}%, ActiveMode={erosionMode}",
+                 this);
 
             if (erosionMode == ErosionSimulationMode.RealTimeOnly)
             {
