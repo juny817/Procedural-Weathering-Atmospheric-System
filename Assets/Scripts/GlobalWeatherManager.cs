@@ -23,6 +23,7 @@ public class GlobalWeatherManager : MonoBehaviour
         PreCookedHybrid
     }
 
+    #region Inspector Parameters
     [Header("Compute Shader & VRAM Resources")]
     [SerializeField] private ComputeShader erosionComputeShader;
     [Tooltip("Controls groove sharpness. Higher (1024) fills more slowly; lower (256) looks chunkier but fills faster.")]
@@ -46,7 +47,7 @@ public class GlobalWeatherManager : MonoBehaviour
     [Tooltip("Enables real-time GPGPU erosion dispatch in RealTimeOnly and PreCookedHybrid modes.")]
     public bool enableErosion = false;
     [Tooltip("Sets actual 3D vertex indentation depth in world-space meters.")]
-    [Range(0f, 1.0f)] public float maxDisplacementDepth = 0.003f;
+    [Range(0f, 0.1f)] public float maxDisplacementDepth = 0.003f;
 
     [Header("Runtime Stop & Completion Diagnostics")]
     [Tooltip("Automatically stops real-time erosion dispatch after this many frames (0 = unlimited).")]
@@ -56,18 +57,24 @@ public class GlobalWeatherManager : MonoBehaviour
     [SerializeField] private string weatheringShaderName = "Shader Graphs/MasterWeatheringShader";
 
     [Header("Hydraulic Erosion Physics Constants")]
+    [Tooltip("Maximum simulation steps per droplet. Higher values carve longer channels at higher GPU cost.")]
+    [Range(16, 128)] public int maxLifetime = 80;
+    [Tooltip("Downhill gravitational acceleration scaling flow speed and sediment capacity.")]
+    [Range(1f, 12f)] public float gravity = 4.0f;
+    [Tooltip("Maximum depth carved per step. Keep at 0.004 for realistic rills; raise up to 0.02 for extreme stress tests.")]
+    [Range(0.001f, 0.02f)] public float maxStepErosion = 0.004f;
     [Tooltip("Lower = droplets snap tightly to micro-bumps; Higher = smoother, sweeping channels.")]
     [Range(0.01f, 0.5f)] public float inertia = 0.18f;
     [Tooltip("Higher = deeper, longer trenches; Lower = saturate earlier for shorter, gentler grooves.")]
-    [Range(1f, 10f)] public float sedimentCapacity = 4.0f;
+    [Range(1f, 100f)] public float sedimentCapacity = 4.0f;
     [Tooltip("Higher = force carving even on flat slopes; Lower = encourage deposition and soft alluvial smoothing.")]
-    [Range(0.001f, 0.05f)] public float minCapacity = 0.01f;
+    [Range(0.001f, 0.3f)] public float minCapacity = 0.01f;
     [Tooltip("Higher = dig steeper grooves toward the 0.95 bedrock limit faster; Lower = sculpt more gradually.")]
-    [Range(0.1f, 0.9f)] public float erosionSpeed = 0.3f;
+    [Range(0.1f, 3.0f)] public float erosionSpeed = 0.3f;
     [Tooltip("Higher = smooth and soften groove beds; Lower = leave sharper, rawer cuts.")]
-    [Range(0.1f, 0.9f)] public float depositionSpeed = 0.3f;
+    [Range(0.1f, 2.0f)] public float depositionSpeed = 0.3f;
     [Tooltip("Controls droplet water decay and rill termination length.")]
-    [Range(0.01f, 0.2f)] public float evaporationRate = 0.1f;
+    [Range(0.01f, 1.0f)] public float evaporationRate = 0.1f;
 
     [Header("Wetness Settings")]
     [Tooltip("Controls surface albedo darkening and wet-film specular smoothness independently of active rain.")]
@@ -89,7 +96,9 @@ public class GlobalWeatherManager : MonoBehaviour
 
     [Header("Other Settings")]
     public bool useVertexAO = false;
+    #endregion
 
+    #region Private Variables
     private RenderTexture _erosionHeightMap;
     private RenderTexture _microTopographyRT;
     private int _kernelIndex = -1;
@@ -99,10 +108,11 @@ public class GlobalWeatherManager : MonoBehaviour
     // Runtime erosion session tracking for completion logging
     private int _runtimeIterationCount = 0;
     private bool _isErosionSessionActive = false;
-    private bool _runtimeLimitReached = false;
     private readonly Stopwatch _wallClockWatch = new Stopwatch();
     private readonly Stopwatch _cpuDispatchWatch = new Stopwatch();
+    #endregion
 
+    #region Cache Properties
     // Cached global shader property IDs shared across all weathering materials
     private static readonly int RainIntensityID = Shader.PropertyToID("_RainIntensity");
     private static readonly int WetnessID = Shader.PropertyToID("_Wetness");
@@ -129,6 +139,7 @@ public class GlobalWeatherManager : MonoBehaviour
     private static readonly int GravityID = Shader.PropertyToID("_Gravity");
     private static readonly int MicroTopographyWriteID = Shader.PropertyToID("_MicroTopographyWrite");
     private static readonly int MicroTopographyReadID = Shader.PropertyToID("_MicroTopographyRead");
+    private static readonly int MaxStepErosionID = Shader.PropertyToID("_MaxStepErosion");
 
     private const int MaxWeatheringZones = 16;
 
@@ -157,6 +168,7 @@ public class GlobalWeatherManager : MonoBehaviour
     private float _lastRustThickness = -1f;
     private bool _lastUseVertexAO = true;
     private ComputeShader _lastErosionComputeShader;
+    #endregion
 
     private void Awake()
     {
@@ -421,10 +433,11 @@ public class GlobalWeatherManager : MonoBehaviour
 
         return _erosionHeightMap != null && _microTopographyRT != null && _kernelIndex >= 0;
     }
+
     private void ApplyErosionUniforms(float effectiveRainIntensity)
     {
         erosionComputeShader.SetInt(MapResolutionID, mapResolution);
-        erosionComputeShader.SetInt(MaxLifetimeID, 80);
+        erosionComputeShader.SetInt(MaxLifetimeID, Mathf.Clamp(maxLifetime, 16, 128));
         erosionComputeShader.SetFloat(InertiaID, inertia);
         // Scale sediment transport capacity by rainfall intensity rather than static surface wetness
         erosionComputeShader.SetFloat(SedimentCapacityID, sedimentCapacity * effectiveRainIntensity);
@@ -432,7 +445,8 @@ public class GlobalWeatherManager : MonoBehaviour
         erosionComputeShader.SetFloat(ErosionSpeedID, erosionSpeed);
         erosionComputeShader.SetFloat(DepositionSpeedID, depositionSpeed);
         erosionComputeShader.SetFloat(EvaporationRateID, evaporationRate);
-        erosionComputeShader.SetFloat(GravityID, 4.0f);
+        erosionComputeShader.SetFloat(GravityID, gravity);
+        erosionComputeShader.SetFloat(MaxStepErosionID, maxStepErosion);
     }
 
     private void DispatchHydraulicErosion()
@@ -443,7 +457,7 @@ public class GlobalWeatherManager : MonoBehaviour
         }
 
         ApplyErosionUniforms(rainIntensity);
-        // Must use SetInt (not SetFloat) to match 'int _FrameCount' in HydraulicErosion.compute
+
         erosionComputeShader.SetInt(FrameCountID, Time.frameCount);
         erosionComputeShader.SetTexture(_kernelIndex, ErosionHeightMapID, _erosionHeightMap);
         erosionComputeShader.SetTexture(_kernelIndex, MicroTopographyReadID, _microTopographyRT);
@@ -493,7 +507,7 @@ public class GlobalWeatherManager : MonoBehaviour
 
     private void UpdateWeather()
     {
-        float safeMaxDisplacement = Mathf.Clamp(maxDisplacementDepth, 0f, 0.01f);
+        float safeMaxDisplacement = Mathf.Clamp(maxDisplacementDepth, 0f, 0.1f);
         float safeSnowThickness = Mathf.Clamp(globalSnowThickness, 0f, 0.03f);
         float safeRustThickness = Mathf.Clamp(globalRustThickness, 0f, 0.005f);
 
@@ -578,7 +592,8 @@ public class GlobalWeatherManager : MonoBehaviour
 
         if (zones.Count > MaxWeatheringZones)
         {
-            Debug.LogWarning($"[GlobalWeatherManager] Active WeatheringZoneVolume count ({zones.Count}) exceeds limit ({MaxWeatheringZones}). Extra zones are ignored.");
+            Debug.LogWarning($"[GlobalWeatherManager] Active WeatheringZoneVolume count ({zones.Count}) " +
+                $"exceeds limit ({MaxWeatheringZones}). Extra zones are ignored.");
         }
 
         for (int i = 0; i < count; i++)
@@ -600,7 +615,7 @@ public class GlobalWeatherManager : MonoBehaviour
         globalWetness = 0f;
         globalSnowCoverage = 0f;
         globalSnowThickness = 0f;
-        globalRustSpread = -1f;
+        globalRustSpread = 0f;
         globalRustThickness = 0f;
 
         ResetRuntimeErosionTracking();
@@ -626,7 +641,6 @@ public class GlobalWeatherManager : MonoBehaviour
     {
         _runtimeIterationCount = 0;
         _isErosionSessionActive = false;
-        _runtimeLimitReached = false;
         _wallClockWatch.Reset();
         _cpuDispatchWatch.Reset();
     }

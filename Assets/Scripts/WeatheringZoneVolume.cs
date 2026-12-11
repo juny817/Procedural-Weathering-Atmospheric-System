@@ -56,8 +56,24 @@ public class WeatheringZoneVolume : MonoBehaviour
         Vector3 halfExtents = Vector3.Scale(boxSize * 0.5f, absScale);
         halfExtents = Vector3.Max(halfExtents, new Vector3(0.01f, 0.01f, 0.01f));
 
-        halfExtentsAndFade = new Vector4(halfExtents.x, halfExtents.y, halfExtents.z, Mathf.Max(0.01f, edgeFadeDistance));
+        float safeFade = GetEffectiveFadeDistance(halfExtents);
+        halfExtentsAndFade = new Vector4(halfExtents.x, halfExtents.y, halfExtents.z, safeFade);
         modeData = new Vector4((float)mode, (float)fadeMode, 0f, 0f);
+    }
+
+    /// <summary>
+    /// Computes the effective fade distance in world meters, clamping Inward mode below the
+    /// shortest half-extent so the interior core always reaches full shelter (0% weathering).
+    /// </summary>
+    private float GetEffectiveFadeDistance(Vector3 halfExtents)
+    {
+        float safeFade = Mathf.Max(0.01f, edgeFadeDistance);
+        if (fadeMode == FadeMode.InwardFromBounds)
+        {
+            float minHalfExtent = Mathf.Min(halfExtents.x, Mathf.Min(halfExtents.y, halfExtents.z));
+            safeFade = Mathf.Min(safeFade, Mathf.Max(0.01f, minHalfExtent - 0.01f));
+        }
+        return safeFade;
     }
 
     private void OnDrawGizmos()
@@ -84,7 +100,8 @@ public class WeatheringZoneVolume : MonoBehaviour
         Gizmos.DrawWireCube(Vector3.zero, worldSize);
 
         // Secondary fade boundary (outer shell for Outward mode, inner 100%-core for Inward mode)
-        float fadeSpan = Mathf.Max(0.01f, edgeFadeDistance) * 2f;
+        Vector3 halfExtents = Vector3.Max(worldSize * 0.5f, new Vector3(0.01f, 0.01f, 0.01f));
+        float fadeSpan = GetEffectiveFadeDistance(halfExtents) * 2f;
         Vector3 fadeBoundarySize = (fadeMode == FadeMode.InwardFromBounds)
             ? worldSize - Vector3.one * fadeSpan
             : worldSize + Vector3.one * fadeSpan;

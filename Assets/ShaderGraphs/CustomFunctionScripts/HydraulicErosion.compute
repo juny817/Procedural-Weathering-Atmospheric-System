@@ -44,6 +44,9 @@ float _EvaporationRate;
 // Higher values increase flow velocity and erosive energy on steep slopes.
 float _Gravity;
 
+// Upper bound on height carved per droplet step; prevents bilinear stair-stepping artifacts at high speeds
+float _MaxStepErosion;
+
 int _FrameCount;
 
 // ============================================================================
@@ -203,7 +206,9 @@ void CSMain(uint3 id : SV_DispatchThreadID)
         {
             float currentDepth = d00 * w00 + d10 * w10 + d01 * w01 + d11 * w11;
             float bedrockResistance = saturate(1.0 - currentDepth * 0.88);
-            float erode = min((capacity - sediment) * _ErosionSpeed * 0.04 * bedrockResistance, 0.004);
+            // Clamp per-step erosion cap to [0.001, 0.025] to avoid discrete 2x2 bilinear pitting spikes
+            float safeMaxStep = clamp(_MaxStepErosion, 0.001, 0.025);
+            float erode = min((capacity - sediment) * _ErosionSpeed * 0.04 * bedrockResistance, safeMaxStep);
             sediment += erode;
 
             _ErosionHeightMap[c00] = min(0.95, d00 + erode * w00);

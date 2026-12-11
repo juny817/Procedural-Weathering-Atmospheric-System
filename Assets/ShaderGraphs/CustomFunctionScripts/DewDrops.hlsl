@@ -98,7 +98,8 @@ void GetTriplanarDewDrops_float(
     }
 
     // Sharp 4th-power triplanar weights eliminate 45-degree double-droplet ghosting
-    float3 blendWeights = pow(abs(nWS), 4.0);
+    float3 n2 = nWS * nWS; 
+    float3 blendWeights = n2 * n2;
     blendWeights /= (blendWeights.x + blendWeights.y + blendWeights.z + 1e-5);
 
     float maskX = 0.0, maskY = 0.0, maskZ = 0.0;

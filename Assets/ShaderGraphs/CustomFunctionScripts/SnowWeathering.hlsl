@@ -6,7 +6,8 @@
 // Samples 2D Perlin gradient noise across orthogonal world planes to prevent vertical streaking on steep walls
 float SampleTriplanarSnowNoise(float3 posWS, float3 nWS, float noiseScale)
 {
-    float3 blendWeights = pow(abs(nWS), 4.0);
+    float3 n2 = nWS * nWS;
+    float3 blendWeights = n2 * n2;
     blendWeights /= (blendWeights.x + blendWeights.y + blendWeights.z + 1e-5);
 
     // Axis orientation matches ErosionDisplacement.hlsl and RustWeathering.hlsl
