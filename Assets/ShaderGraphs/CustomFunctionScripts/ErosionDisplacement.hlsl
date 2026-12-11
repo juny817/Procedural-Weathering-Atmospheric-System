@@ -38,9 +38,6 @@ float ComputeRainErosionAttenuation(float3 nWS)
 // ==========================================
 // 1. Vertex Stage Function: ApplyTriplanarErosionVertex
 // ==========================================
-// ==========================================
-// 1. Vertex Stage Function: ApplyTriplanarErosionVertex
-// ==========================================
 void ApplyTriplanarErosionVertex_float(
     float3 PosOS,
     float3 NormalOS,
@@ -49,8 +46,10 @@ void ApplyTriplanarErosionVertex_float(
     float ErosionScale,
     out float3 OutDisplacedPosOS)
 {
+    // Compute 4th-power triplanar weights via squaring to avoid pow(0, 4) NaN edge cases on axis-aligned geometry
     float3 nWS = normalize(NormalWS + float3(0.0, 1e-5, 0.0));
-    float3 weights = pow(abs(nWS), 4.0);
+    float3 n2 = nWS * nWS;
+    float3 weights = n2 * n2;
     weights /= (weights.x + weights.y + weights.z + 1e-5);
 
     // Use PosWS.zy for X-plane so uv.y always maps to World Vertical (PosWS.y) on side walls
@@ -65,8 +64,8 @@ void ApplyTriplanarErosionVertex_float(
     float attenuation = ComputeRainErosionAttenuation(nWS);
     float erodedDepth = saturate((hX * weights.x + hY * weights.y + hZ * weights.z) * attenuation);
 
-    // Cap physical vertex indentation strictly in World-Space meters
-    float safeDisplacement = min(_MaxDisplacementDepth, 0.01);
+    // Cap physical vertex indentation strictly in World-Space meters to match GlobalWeatherManager [0.0, 0.1]
+    float safeDisplacement = clamp(_MaxDisplacementDepth, 0.0, 0.1);
 
     // Compute inward displacement in World Space so arbitrary Transform.Scale (e.g., 100x Blender FBX)
     // or non-uniform scaling never amplifies the offset, then map the delta back to Object Space
@@ -110,6 +109,7 @@ void SamplePlaneErosionDerivatives(
 
     // Cross-filtered average depth softens razor-sharp black ink lines into natural damp grooves
     float hAvg = (hC * 2.0 + hL + hR + hD + hU) * (1.0 / 6.0);
+    // Raise 0.60 up to 0.85 if deeper groove albedo darkening is desired under extreme erosion presets
     erosionMask = smoothstep(0.10, 0.80, hAvg) * 0.60;
 
     // Symmetric central-difference partial derivatives (+dH/dU, +dH/dV) shade grooves inward without half-texel shift
@@ -131,8 +131,10 @@ void GetTriplanarErosionFragment_float(
     out float OutErosionMask,
     out float3 OutErosionNormalWS)
 {
+    // Compute 4th-power triplanar weights via squaring to match Vertex Stage and avoid pow(0, 4) edge cases
     float3 nWS = normalize(GeoNormalWS + float3(0.0, 1e-5, 0.0));
-    float3 blendWeights = pow(abs(nWS), 4.0);
+    float3 n2 = nWS * nWS;
+    float3 blendWeights = n2 * n2;
     blendWeights /= (blendWeights.x + blendWeights.y + blendWeights.z + 1e-5);
 
     // Use dynamic texel width broadcast by GlobalWeatherManager
